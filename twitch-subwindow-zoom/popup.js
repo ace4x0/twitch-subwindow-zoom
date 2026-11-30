@@ -51,3 +51,41 @@ function showUpdate(u) {
 chrome.storage.local.get('update').then((g) => showUpdate(g.update));
 chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.update) showUpdate(ch.update.newValue); });
 chrome.runtime.sendMessage('check-update').catch(() => {});
+
+// Twitch channels where the toolbar shows (saved with the browser's synced settings).
+const DEFAULT_CHANNELS = ['murdercrumpet'];
+const chanList = document.getElementById('chans');
+// "https://www.twitch.tv/SomeOne?x" / "twitch.tv/SomeOne" / "@SomeOne" -> "someone"
+const cleanChannel = (v) => v.trim().replace(/^https?:\/\//i, '').replace(/^(www\.|m\.)?twitch\.tv\//i, '')
+  .replace(/^@/, '').split(/[/?#\s]/)[0].toLowerCase();
+async function getChannels() {
+  const g = await chrome.storage.sync.get('channels');
+  return Array.isArray(g.channels) ? g.channels : DEFAULT_CHANNELS;
+}
+function showChannels(list) {
+  chanList.replaceChildren(...list.map((c) => {
+    const li = document.createElement('li');
+    li.textContent = c;
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.title = `Remove ${c}`;
+    x.addEventListener('click', async () => {
+      const next = (await getChannels()).filter((v) => v !== c);
+      await chrome.storage.sync.set({ channels: next });
+      showChannels(next);
+    });
+    li.append(x);
+    return li;
+  }));
+}
+getChannels().then(showChannels);
+document.getElementById('add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const box = document.getElementById('chan'), c = cleanChannel(box.value);
+  box.value = '';
+  if (!/^[a-z0-9_]{2,25}$/.test(c)) return;   // Twitch usernames: 4-25 letters, digits, _
+  const list = await getChannels();
+  if (!list.includes(c)) list.push(c);
+  await chrome.storage.sync.set({ channels: list });
+  showChannels(list);
+});

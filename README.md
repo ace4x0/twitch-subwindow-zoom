@@ -37,9 +37,10 @@ that opens it), then reload the Twitch tab.
 
 ## Use
 Move the mouse over the player — a toolbar appears at the top centre and hides
-itself after 2.5 s without movement. It only appears on MurderCrumpet's channel,
-or on any stream / VOD while the two-window contest layout is on screen, so other
-channels look normal.
+itself after 2.5 s without movement. It only appears on the channels listed in the
+extension's popup (MurderCrumpet to start with; add others there), or on any
+stream / VOD while the two-window contest layout is on screen, so other channels
+look normal.
 
 On the full stream, click anywhere on Window 1 or Window 2 to zoom it and go
 fullscreen (hovering also shows a **⛶ Fullscreen** button in its corner).

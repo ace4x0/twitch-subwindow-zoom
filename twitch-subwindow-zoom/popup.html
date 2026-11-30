@@ -22,6 +22,16 @@
   .extlink { all: unset; cursor: pointer; font-family: ui-monospace, Consolas, monospace; font-weight: 700; text-decoration: underline; }
   .extlink:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
   .upd ol { margin: 6px 0 0; padding-left: 18px; }
+  h2 { font-size: 12px; margin: 16px 0 0; color: #efeff1; }
+  .hint { margin-top: 2px; }
+  #chans { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  #chans li { display: inline-flex; align-items: center; gap: 4px; background: #2f2f35; border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; }
+  #chans button { all: unset; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; text-align: center; line-height: 18px; color: #adadb8; }
+  #chans button:hover, #chans button:focus-visible { background: #53535f; color: #fff; }
+  #add { display: flex; gap: 6px; margin-top: 8px; }
+  #add input { position: static; opacity: 1; flex: 1; min-width: 0; background: #0e0e10; color: #efeff1; border: 1px solid #53535f; border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 12px; }
+  #add input:focus { outline: none; border-color: #9147ff; }
+  #add button { border: 0; border-radius: 6px; background: #9147ff; color: #fff; font: inherit; font-weight: 600; font-size: 12px; padding: 0 12px; cursor: pointer; }
   .ver { margin-top: 12px; color: #6b6b75; font-size: 11px; }
 </style>
 </head>
@@ -40,6 +50,13 @@
   <label>Twitch <span class="st" id="tw-state">On</span><input type="checkbox" id="tw"><span class="sw"></span></label>
   <label class="soon" title="YouTube support isn't working yet">YouTube <span class="st">Coming later</span><input type="checkbox" disabled><span class="sw"></span></label>
   <p>Off = that site looks and works as normal. Your settings are kept.</p>
+  <h2>Twitch channels</h2>
+  <p class="hint">The toolbar shows on these channels, and on any stream or VOD showing the two-window contest layout.</p>
+  <ul id="chans"></ul>
+  <form id="add" autocomplete="off">
+    <input id="chan" placeholder="channel name or link" aria-label="Channel to add" spellcheck="false">
+    <button type="submit">Add</button>
+  </form>
   <div class="ver" id="ver"></div>
 </div>
 <script src="popup.js"></script>

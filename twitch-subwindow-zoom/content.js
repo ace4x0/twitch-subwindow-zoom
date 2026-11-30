@@ -1016,6 +1016,7 @@
     const CW = Math.round(pr.width * dpr), CH = Math.round(pr.height * dpr);
     bothCanvas.width = CW; bothCanvas.height = CH;
     let src, dst;
+    const namesHere = active === BOTH && regions.namesOn !== false && layoutOK;
     if (active === 3) {
       // Window 3: popup + gift line stacked, as big as fits.
       src = w3Pieces(regionFor(3)).map((r) => toSrc(r, vw, vh));
@@ -1024,18 +1025,20 @@
       bothDst = [];
     } else {
       // 1 + 2: fit each window into half the width (minus a small gap), same scale for both.
+      // With names on, keep a strip at the top free for them (tall vertical
+      // videos would otherwise fill the whole height and leave no room).
       src = [R(1), R(2)].map((r) => toSrc(r, vw, vh));
       const gap = 8 * dpr, halfW = (CW - gap) / 2;
-      const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, CH / s.sh)));
+      const top = namesHere ? Math.round(CH * 0.09) : 0, availH = CH - top;
+      const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, availH / s.sh)));
       dst = src.map((s, i) => {
         const w = s.sw * k, h = s.sh * k;
         const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
-        return { x, y: (CH - h) / 2, w, h };
+        return { x, y: top + (availH - h) / 2, w, h };
       });
       bothDst = dst;
     }
     const ctx = bothCanvas.getContext('2d');
-    const namesHere = active === BOTH && regions.namesOn !== false && layoutOK;
     const draw = () => {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, CW, CH);
@@ -1043,7 +1046,10 @@
       if (namesHere) dst.forEach((d, i) => {   // contestant name centred above each window
         const c = nameCache[i + 1];
         if (!c || !c.fresh) return;
-        const nh = d.h * 0.16, nw = nh * c.width / c.height;
+        // as tall as 16% of the window, but no taller than the space above it
+        // and no wider than the window itself
+        const ratio = c.width / c.height;
+        const nh = Math.max(8, Math.min(d.h * 0.16, d.y - 14 * dpr, (d.w * 0.95) / ratio)), nw = nh * ratio;
         ctx.drawImage(c, d.x + d.w / 2 - nw / 2, Math.max(0, d.y - nh - 8 * dpr), nw, nh);
       });
       bothRaf = requestAnimationFrame(draw);
@@ -1494,10 +1500,19 @@
     host.classList.toggle('tsz-cur-out', back);
   }
 
-  // The toolbar is only offered where it does something: MurderCrumpet's
-  // channel, or any stream / VOD showing the two-window contest layout (or
+  // The toolbar is only offered where it does something: the channels listed
+  // in the popup, or any stream / VOD showing the two-window contest layout (or
   // while already zoomed / setting areas). Elsewhere it stays out of the way.
-  function barWanted() { return channel === 'murdercrumpet' || layoutOK || !!active || !!cal || showGuides; }
+  // Channels list: set in the extension's popup (default: MurderCrumpet only).
+  let barChannels = ['murdercrumpet'];
+  chrome.storage.sync.get('channels').then((g) => { if (Array.isArray(g.channels)) barChannels = g.channels; });
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'sync' && ch.channels && chrome.runtime?.id) {
+      barChannels = Array.isArray(ch.channels.newValue) ? ch.channels.newValue : ['murdercrumpet'];
+      if (host) host.classList.toggle('tsz-offsite', !barWanted());
+    }
+  });
+  function barWanted() { return barChannels.includes(channel) || layoutOK || !!active || !!cal || showGuides; }
   function revealBar(e) {
     if (!host) return;
     if (e) { updateHover(e); updateHints(e); }
