@@ -9,7 +9,11 @@ sharpest result.
 
 | Window 1 zoomed | 1 + 2 side by side | Show boxes |
 |---|---|---|
-| ![Window 1 zoomed, with the name, streamer and votes](docs/zoomed-window1.jpg) | ![Both windows side by side with names above](docs/Dual_screen.jpg) | ![Outlines of every area the extension reads](docs/show-boxes.jpg) |
+| ![Window 1 zoomed, with the name, streamer, votes and a mini view of Window 2](docs/zoomed-window1.jpg) | ![Both windows side by side with names above](docs/Dual_screen.jpg) | ![Outlines of every area the extension reads](docs/show-boxes.jpg) |
+
+| More options menu | Rounds |
+|---|---|
+| ![The More options menu with switches for each feature](docs/menu.jpg) | ![The Rounds panel listing each matchup's final votes](docs/rounds.jpg) |
 
 Also works on MurderCrumpet's VOD archive, [crump.gg/vods](https://crump.gg/vods).
 
