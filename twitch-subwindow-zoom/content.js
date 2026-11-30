@@ -587,13 +587,52 @@
       if (m) { c.top = m.top; c.full = true; c.borrowedTop = m; }
     }
     const frames = kept.filter((c) => c.full).sort((a, b) => a.x0 - b.x0);
+    if (frames.length === 1) {   // the other may hold a vertical video: no black above/below it
+      const p = pillarPartner(L, W, H, frames[0]);
+      if (p) frames.push(p);
+      frames.sort((a, b) => a.x0 - b.x0);
+    }
     if (frames.length !== 2) return null;
     frames.forEach(refineFrame);
-    for (const f of frames) if (f.borrowedTop) f.top = f.borrowedTop.top; // follow the refined partner
+    for (const f of frames) if (f.borrowedTop) {   // follow the refined partner
+      f.top = f.borrowedTop.top;
+      if (f.pillar) f.bot = f.borrowedTop.bot;
+    }
     const [a, b] = frames, wa = a.x1 - a.x0, wb = b.x1 - b.x0;
     if (a.x1 > b.x0 || Math.abs(wa - wb) > 0.15 * Math.max(wa, wb) || Math.abs(a.bot - b.bot) > 0.02) return null;
     return frames;
   }
+  // A frame showing a vertical video has black bars down its left and right
+  // sides instead of above and below. Look for such a pair of bars at the same
+  // height as the frame that was found, spanning about the same width.
+  function pillarPartner(L, W, H, f) {
+    const y0 = Math.round((f.top + 0.05) * H), y1 = Math.round((f.bot - 0.01) * H); // skip the VIDEO tag strip
+    if (y1 - y0 < 10) return null;
+    const dark = [];
+    for (let x = 0; x < W; x++) {
+      let d = 0;
+      for (let y = y0; y < y1; y++) if (L[y * W + x] < 28) d++;
+      dark.push(d / (y1 - y0) >= 0.95);
+    }
+    const runs = [];
+    for (let x = 0; x < W;) {
+      if (!dark[x]) { x++; continue; }
+      const s = x; while (x < W && dark[x]) x++;
+      if (x - s >= 0.015 * W) runs.push({ s: s / W, e: x / W });
+    }
+    const fw = f.x1 - f.x0;
+    let best = null;
+    for (let i = 0; i < runs.length; i++) for (let j = i + 1; j < runs.length; j++) {
+      const x0 = runs[i].s, x1 = runs[j].e, w = x1 - x0;
+      if (runs[j].s - runs[i].e < 0.1 * fw) continue;               // room for a picture between the bars
+      if (Math.abs(w - fw) > 0.1 * fw) continue;                    // same size as the found frame
+      if (Math.min(x1, f.x1) - Math.max(x0, f.x0) > 0) continue;    // not overlapping it
+      const err = Math.abs(w - fw);
+      if (!best || err < best.err) best = { err, x0, x1 };
+    }
+    return best && { x0: best.x0, x1: best.x1, top: f.top, bot: f.bot, full: true, borrowedTop: f, pillar: true };
+  }
+
   // The coarse scan works on a shrunk copy, where the frame's thin grey border
   // blurs into the black and shifts edges by a pixel or two. Re-measure each
   // edge at full resolution in a thin strip: the edge is where >=80% of the
