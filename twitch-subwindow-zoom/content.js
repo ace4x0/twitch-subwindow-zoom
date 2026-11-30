@@ -162,7 +162,10 @@
     const w = ws[0] + gap + ws[1];
     Object.assign(meterCanvas.style, {
       width: w + 'px', height: h + 'px',
-      left: pr.left - hr.left + (pr.width - w) / 2 + 'px',
+      // Bottom-right corner: stream captions are usually centred, so a corner
+      // covers them far less than the middle did. (Crump is bottom-left,
+      // the popup copy top-right.)
+      left: pr.left - hr.left + pr.width - w - 16 + 'px',
       top: pr.top - hr.top + pr.height - h - CONTROLS_CLEARANCE + 'px',
     });
     const dpr = window.devicePixelRatio || 1;

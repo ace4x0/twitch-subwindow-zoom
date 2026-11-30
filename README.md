@@ -45,7 +45,7 @@ While zoomed into a window, click anywhere on it to go back to the full stream
 | **1 + 2** (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Vote numbers / streamer / popup overlays still show. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
 | **Full stream** (Alt+0) | Back to normal view |
 | **Set 1 / 2 / 3** | Drag a box over the video to define that window's area (saved per channel) |
-| **Votes** | Toggle a live copy of the two vote numbers at the bottom (above Twitch's scrub bar) while zoomed. On by default. |
+| **Votes** | Toggle a live copy of the two vote numbers in the bottom-right corner (above Twitch's scrub bar, slightly see-through) while zoomed. On by default. |
 | **Set votes** | Drag a box around the left vote number, then the right one, if the copy shows the wrong spot |
 | **Streamer** | Toggle a live copy of the streamer (bottom-left of the stream) in the bottom-left corner while zoomed. On by default. |
 | **Set streamer** | Drag a box around the streamer if the copy is off |

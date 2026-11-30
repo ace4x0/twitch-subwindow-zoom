@@ -67,6 +67,7 @@
   position: absolute;
   z-index: 2147482999;
   pointer-events: none;
+  opacity: 0.75; /* let captions behind it show through */
   border-radius: 6px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
