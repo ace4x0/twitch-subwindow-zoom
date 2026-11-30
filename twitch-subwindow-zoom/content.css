@@ -124,3 +124,26 @@
 .tsz-host.tsz-compact .tsz-bar { gap: 3px; padding: 3px; font-size: 11px; }
 .tsz-host.tsz-compact .tsz-bar button { padding: 4px 6px; }
 .tsz-host.tsz-compact .tsz-bar .tsz-sep { display: none; }
+
+/* Hover buttons on the full stream (bottom-right of each window, centre of the gap). */
+.tsz-hoverbtn {
+  all: unset;
+  position: absolute;
+  z-index: 2147483000;
+  transform: translate(-100%, -100%);
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: rgba(14, 14, 16, 0.85);
+  color: #fff;
+  font: 700 13px/1 Inter, Roobert, Arial, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.tsz-hoverbtn-mid { transform: translate(-50%, -50%); background: #9147ff; }
+.tsz-hoverbtn:hover { background: #9147ff; }
+.tsz-hoverbtn-mid:hover { background: #a970ff; }
+.tsz-host.tsz-show .tsz-hoverbtn.tsz-hover-on { opacity: 0.95; pointer-events: auto; }

@@ -31,6 +31,10 @@ the extension in `chrome://extensions`, then reload the Twitch tab.
 Move the mouse over the player — a toolbar appears at the top centre and hides
 itself after 2.5 s without movement.
 
+On the full stream, hovering over Window 1 or Window 2 shows a **⛶ Fullscreen**
+button in its bottom-right corner, and hovering over the gap between them shows
+a **1 + 2** button. Shift-click either to zoom without going fullscreen.
+
 | Control | Action |
 |---|---|
 | **Window 1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = top-right video. Shift-click = zoom without fullscreen. Click again to toggle off. |

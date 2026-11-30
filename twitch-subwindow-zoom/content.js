@@ -110,6 +110,7 @@
     updatePopup();
     updateGuides();
     updateBoth();
+    if (active) hideHover();
     if (!active) return;
     if (active === BOTH) { video.style.clipPath = 'inset(50%)'; return; } // hide video; canvas shows both
 
@@ -719,6 +720,7 @@
     popupCanvas.className = 'tsz-popup';
     popupCanvas.hidden = true;
     host.appendChild(popupCanvas);
+    buildHover();
     guidesEl = document.createElement('div');
     guidesEl.className = 'tsz-guides';
     guidesEl.hidden = true;
@@ -727,8 +729,62 @@
 
   // Show the toolbar on mouse movement, hide it fully after 2.5 s idle.
   let barTimer = 0;
-  function revealBar() {
+  // ---- Hover buttons on the full stream: fullscreen a window / open 1 + 2 ----
+  // We don't cover the video with anything clickable; instead we watch where
+  // the mouse is and only show (and make clickable) the matching button.
+  let hoverBtns = null;
+  function buildHover() {
+    hoverBtns = {};
+    for (const [k, label, title] of [
+      ['1', '⛶ Fullscreen', 'Fullscreen window 1'],
+      ['2', '⛶ Fullscreen', 'Fullscreen window 2'],
+      ['both', '1 + 2', 'Window 1 and 2 side by side'],
+    ]) {
+      const b = document.createElement('button');
+      b.className = 'tsz-hoverbtn' + (k === 'both' ? ' tsz-hoverbtn-mid' : '');
+      b.textContent = label;
+      b.title = title;
+      swallow(b);
+      b.addEventListener('click', (e) => {
+        hideHover();
+        select(k === 'both' ? BOTH : Number(k), { fullscreen: !e.shiftKey });
+      });
+      host.appendChild(b);
+      hoverBtns[k] = b;
+    }
+    host.addEventListener('mouseleave', hideHover);
+  }
+  function hideHover() {
+    if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.classList.remove('tsz-hover-on'));
+  }
+  // A region of the frame as a box in host pixels.
+  function hostRect(r) {
+    const vr = video.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    const c = contentBox(vr.width, vr.height);
+    return { left: vr.left - hr.left + c.x + r.x * c.w, top: vr.top - hr.top + c.y + r.y * c.h,
+             width: r.w * c.w, height: r.h * c.h };
+  }
+  function updateHover(e) {
+    if (!hoverBtns) return;
+    if (active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return hideHover();
+    const hr = host.getBoundingClientRect();
+    const mx = e.clientX - hr.left, my = e.clientY - hr.top;
+    const a = hostRect(regions[1]), b = hostRect(regions[2]);
+    const midTop = Math.max(a.top, b.top), midBottom = Math.min(a.top + a.height, b.top + b.height);
+    const mid = { left: a.left + a.width, top: midTop, width: b.left - (a.left + a.width), height: midBottom - midTop };
+    const inside = (r) => r.width > 0 && r.height > 0 &&
+      mx >= r.left && mx <= r.left + r.width && my >= r.top && my <= r.top + r.height;
+    const which = inside(a) ? '1' : inside(b) ? '2' : inside(mid) ? 'both' : null;
+    const place = (btn, x, y) => Object.assign(btn.style, { left: x + 'px', top: y + 'px' });
+    place(hoverBtns['1'], a.left + a.width - 10, a.top + a.height - 10);   // bottom-right corner
+    place(hoverBtns['2'], b.left + b.width - 10, b.top + b.height - 10);
+    place(hoverBtns.both, mid.left + mid.width / 2, mid.top + mid.height / 2); // centre of the gap
+    for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === which);
+  }
+
+  function revealBar(e) {
     if (!host) return;
+    if (e) updateHover(e);
     host.classList.add('tsz-show');
     clearTimeout(barTimer);
     barTimer = setTimeout(() => host?.classList.remove('tsz-show'), 2500);
@@ -749,6 +805,9 @@
     cancelAnimationFrame(popupRaf);
     popupCanvas?.remove();
     popupCanvas = null;
+    if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.remove());
+    hoverBtns = null;
+    host?.removeEventListener('mouseleave', hideHover);
     cancelAnimationFrame(bothRaf);
     bothCanvas?.remove();
     bothCanvas = null;
