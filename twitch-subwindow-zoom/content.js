@@ -533,7 +533,13 @@
     // A vertical video in Window 2 fills the strip's middle with picture: only
     // the black bars down its sides can tell us whether a popup covers them.
     // (A small popup sitting entirely over the picture can't be seen then.)
-    const sh = autoLayout?.shape2?.mode === 'pillar' ? autoLayout.shape2 : null;
+    // (The confirmed shape lags a new clip by a second or two, so if it still
+    // says widescreen, take a quick look of our own.)
+    let sh = autoLayout?.shape2?.mode === 'pillar' ? autoLayout.shape2 : null;
+    if (!sh && autoLayout?.frames && !w3Seen) {
+      const now = picShape(autoLayout.frames[1]);
+      if (now?.mode === 'pillar') sh = now;
+    }
     const usable = (i) => !sh || toX(i + 1) < sh.x0 - 0.004 || toX(i) > sh.x1 + 0.004;
     const covered = [];
     let n = 0;
