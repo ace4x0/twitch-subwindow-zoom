@@ -7,6 +7,10 @@ The windows are part of the streamer's single video, so this zooms + crops the
 video rather than opening a separate feed. Set quality to **Source** for the
 sharpest result.
 
+| Window 1 zoomed | 1 + 2 side by side | Show boxes |
+|---|---|---|
+| ![Window 1 zoomed, with the name, streamer and votes](docs/zoomed-window1.jpg) | ![Both windows side by side with names above](docs/1plus2.jpg) | ![Outlines of every area the extension reads](docs/show-boxes.jpg) |
+
 Works in Chrome, Edge, Brave and Opera (not Firefox). It only runs on
 twitch.tv, only stores its own settings, and sends nothing anywhere.
 
