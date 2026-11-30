@@ -122,6 +122,7 @@
     if (active === 0 || active === BOTH) fromBoth = false; // click-back only applies to a window zoomed from 1 + 2
     host.classList.toggle('tsz-zoomed', !!active);
     host.classList.toggle('tsz-compact', host.clientWidth < 1500);
+    host.classList.toggle('tsz-offsite', !barWanted());
     updateButtons();
     updateMeter();
     updateStreamer();
@@ -1493,9 +1494,15 @@
     host.classList.toggle('tsz-cur-out', back);
   }
 
+  // The toolbar is only offered where it does something: MurderCrumpet's
+  // channel, or any stream / VOD showing the two-window contest layout (or
+  // while already zoomed / setting areas). Elsewhere it stays out of the way.
+  function barWanted() { return channel === 'murdercrumpet' || layoutOK || !!active || !!cal || showGuides; }
   function revealBar(e) {
     if (!host) return;
     if (e) { updateHover(e); updateHints(e); }
+    host.classList.toggle('tsz-offsite', !barWanted());
+    if (!barWanted()) { host.classList.remove('tsz-show'); return; }
     host.classList.add('tsz-show');
     clearTimeout(barTimer);
     barTimer = setTimeout(() => host?.classList.remove('tsz-show'), 2500);
@@ -1505,7 +1512,7 @@
     host?.removeEventListener('mousemove', revealBar);
     host?.classList.remove('tsz-show');
     if (video) { video.style.transform = ''; video.style.clipPath = ''; }
-    host?.classList.remove('tsz-host', 'tsz-zoomed');
+    host?.classList.remove('tsz-host', 'tsz-zoomed', 'tsz-offsite');
     bar?.remove();
     cancelAnimationFrame(meterRaf);
     meterCanvas?.remove();

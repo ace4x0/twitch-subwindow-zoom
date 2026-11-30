@@ -30,12 +30,16 @@ Chrome may warn about developer-mode extensions at startup — that's normal for
 extensions installed this way.
 
 ### Updating
-Download the new zip, unzip it over the old folder, click the reload ↻ icon on
-the extension in `chrome://extensions`, then reload the Twitch tab.
+When there's a new version the extension's toolbar icon shows **NEW**; click it
+for the download link. Unzip the new zip over the old folder, click the reload ↻
+icon on the extension in your browser's extensions page (the popup has a button
+that opens it), then reload the Twitch tab.
 
 ## Use
 Move the mouse over the player — a toolbar appears at the top centre and hides
-itself after 2.5 s without movement.
+itself after 2.5 s without movement. It only appears on MurderCrumpet's channel,
+or on any stream / VOD while the two-window contest layout is on screen, so other
+channels look normal.
 
 On the full stream, click anywhere on Window 1 or Window 2 to zoom it and go
 fullscreen (hovering also shows a **⛶ Fullscreen** button in its corner).

@@ -23,6 +23,8 @@
 }
 /* Hidden until the mouse moves; fades out again after a short idle. */
 .tsz-host.tsz-show .tsz-bar, .tsz-bar:hover { opacity: 0.95; }
+/* Other channels without the contest layout: no toolbar at all. */
+.tsz-host.tsz-offsite .tsz-bar { display: none; }
 
 .tsz-bar button {
   all: unset;
