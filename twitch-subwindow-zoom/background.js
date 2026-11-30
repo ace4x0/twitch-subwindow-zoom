@@ -1,8 +1,8 @@
 // Toolbar icon badge + update check.
 //
 // Badge: "OFF" while Twitch is switched off, otherwise "NEW" when a newer
-// release is on GitHub. (YouTube support is parked; when it's back, also
-// show "TW" / "YT" here.)
+// release is on GitHub. (When crump.gg support is added, also
+// show which site is switched off here.)
 //
 // Update check: about once a day, ask GitHub which release is the newest and
 // compare it with this copy's version. Only downloads that version number;

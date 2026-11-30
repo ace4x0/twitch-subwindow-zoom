@@ -1,5 +1,5 @@
 // One switch per site. Off = that site looks and works as normal.
-// YouTube support is parked (not working yet): only Twitch has a live switch.
+// Only Twitch has a live switch; crump.gg VODs are planned (shown as "Coming later").
 const SITES = [['tw', 'enabled']];
 const show = (id, on) => {
   document.getElementById(id).checked = on;
