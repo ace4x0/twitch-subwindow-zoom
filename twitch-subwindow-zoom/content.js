@@ -768,8 +768,8 @@
       const hit = bothDst.findIndex((d) =>
         e.clientX >= cr.left + d.x * sx && e.clientX <= cr.left + (d.x + d.w) * sx &&
         e.clientY >= cr.top + d.y * sx && e.clientY <= cr.top + (d.y + d.h) * sx);
-      if (hit < 0) return;
       e.stopPropagation(); e.preventDefault();
+      if (hit < 0) { setView(0); return; } // black space around the windows -> full stream
       setView(hit + 1);
       fromBoth = true;
       updateHints(null); revealBar(); // show the "click to go back" hint straight away
@@ -860,7 +860,11 @@
     hintBox.classList.toggle('tsz-hint-on', !!box);
     if (box) Object.assign(hintBox.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
     const back = fromBoth && (active === 1 || active === 2 || active === 3);
-    hintPill.classList.toggle('tsz-hint-on', back);
+    const inBothView = active === BOTH;
+    hintPill.textContent = inBothView
+      ? 'Click a window to zoom · click the black space for the full stream'
+      : 'Click anywhere to go back to 1 + 2';
+    hintPill.classList.toggle('tsz-hint-on', back || inBothView);
     host.classList.toggle('tsz-cur-in', !!box);
     host.classList.toggle('tsz-cur-out', back);
   }
@@ -956,7 +960,10 @@
   }, true);
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && cal) endCalibrate();
+    if (e.key !== 'Escape') return;
+    if (cal) { endCalibrate(); return; }
+    // Esc leaves 1 + 2 (in fullscreen the browser's own Esc exit already does this).
+    if (active === BOTH && !document.fullscreenElement) { e.preventDefault(); setView(0); }
   }, true);
 
   // Twitch is a single-page app: keep re-checking for the player / channel.
