@@ -1763,7 +1763,7 @@
     saveTimer = setTimeout(() => {
       saveTimer = 0;
       if (!key || key !== roundsKey) return;
-      const list = rounds.filter((r) => r.n > 0).map((r) => ({
+      const list = shownRounds().filter((r) => r.n > 0).map((r) => ({
         s1: packSig(r.sig1), s2: packSig(r.sig2), i1: r.img1.toDataURL('image/png'), i2: r.img2.toDataURL('image/png'),
         L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1,
       }));
