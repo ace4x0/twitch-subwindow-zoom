@@ -1771,9 +1771,16 @@
     }, 2000);
   }
 
+  let lastVoteT = null, voteHoldUntil = 0;
   function recordVotes(Ltext, Rtext) {
     useRoundsFor(streamKey());
     if (roundsLoading) return;
+    // After a jump in the video (seek, VOD resume) the names on record are
+    // from before it: wait 3 s for them to catch up.
+    const vt = video.currentTime;
+    if (lastVoteT !== null && Math.abs(vt - lastVoteT) > 5) { voteHoldUntil = performance.now() + 3000; voteCand = null; curSigs = [null, null]; }
+    lastVoteT = vt;
+    if (performance.now() < voteHoldUntil) return;
     const L = parseInt(String(Ltext).replace(/\D/g, ''), 10), Rv = parseInt(String(Rtext).replace(/\D/g, ''), 10);
     if (!Number.isFinite(L) || !Number.isFinite(Rv)) return;
     const c1 = nameCache[1], c2 = nameCache[2];
@@ -1794,10 +1801,10 @@
     }
     const r = curRound;
     if (key === r.carry && r.n === 0) return;   // last round's numbers still showing
-    r.t0 = Math.min(r.t0, t); r.t1 = Math.max(r.t1, t);
+    r.t1 = Math.max(r.t1, t);
     if (L + Rv >= r.L + r.R) { r.L = L; r.R = Rv; r.n++; renderScore(); saveRounds(); }
   }
-  const shownRounds = () => rounds.filter((r) => r === curRound || (r.n > 0 && r.t1 - r.t0 >= 15));
+  const shownRounds = () => rounds.filter((r) => r === curRound || (r.L + r.R > 0 && r.t1 - r.t0 >= 15));
   function toggleScore() {
     useRoundsFor(streamKey());
     scoreOpen = !scoreOpen;
