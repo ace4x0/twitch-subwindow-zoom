@@ -112,6 +112,7 @@
     updateGuides();
     updateBoth();
     if (active) hideHover();
+    updateHints(null);
     if (!active) return;
     if (active === BOTH) { video.style.clipPath = 'inset(50%)'; return; } // hide video; canvas shows both
 
@@ -771,6 +772,7 @@
       e.stopPropagation(); e.preventDefault();
       setView(hit + 1);
       fromBoth = true;
+      updateHints(null); revealBar(); // show the "click to go back" hint straight away
     } else if (fromBoth && (active === 1 || active === 2 || active === 3)) {
       e.stopPropagation(); e.preventDefault();
       setView(BOTH);
@@ -801,6 +803,7 @@
       hoverBtns[k] = b;
     }
     host.addEventListener('mouseleave', hideHover);
+    buildHints();
     host.addEventListener('click', onPlayerClick, true);
     host.addEventListener('dblclick', onPlayerDblClick, true);
   }
@@ -832,9 +835,39 @@
     for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === which);
   }
 
+  // ---- Click hints for 1 + 2: outline + label on hover, zoom cursors, "click to go back" ----
+  let hintBox = null, hintPill = null;
+  function buildHints() {
+    hintBox = document.createElement('div');
+    hintBox.className = 'tsz-hintbox';
+    hintBox.innerHTML = '<span>🔍 Click to zoom</span>';
+    hintPill = document.createElement('div');
+    hintPill.className = 'tsz-hintpill';
+    hintPill.textContent = 'Click anywhere to go back to 1 + 2';
+    host.append(hintBox, hintPill);
+  }
+  function updateHints(e) {
+    if (!hintBox) return;
+    let box = null;
+    if (active === BOTH && bothCanvas && e) {
+      const cr = bothCanvas.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      const sx = cr.width / bothCanvas.width;
+      const d = bothDst.find((d) =>
+        e.clientX >= cr.left + d.x * sx && e.clientX <= cr.left + (d.x + d.w) * sx &&
+        e.clientY >= cr.top + d.y * sx && e.clientY <= cr.top + (d.y + d.h) * sx);
+      if (d) box = { left: cr.left - hr.left + d.x * sx, top: cr.top - hr.top + d.y * sx, width: d.w * sx, height: d.h * sx };
+    }
+    hintBox.classList.toggle('tsz-hint-on', !!box);
+    if (box) Object.assign(hintBox.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
+    const back = fromBoth && (active === 1 || active === 2 || active === 3);
+    hintPill.classList.toggle('tsz-hint-on', back);
+    host.classList.toggle('tsz-cur-in', !!box);
+    host.classList.toggle('tsz-cur-out', back);
+  }
+
   function revealBar(e) {
     if (!host) return;
-    if (e) updateHover(e);
+    if (e) { updateHover(e); updateHints(e); }
     host.classList.add('tsz-show');
     clearTimeout(barTimer);
     barTimer = setTimeout(() => host?.classList.remove('tsz-show'), 2500);
@@ -858,6 +891,8 @@
     if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.remove());
     hoverBtns = null;
     host?.removeEventListener('mouseleave', hideHover);
+    hintBox?.remove(); hintPill?.remove(); hintBox = hintPill = null;
+    host?.classList.remove('tsz-cur-in', 'tsz-cur-out');
     host?.removeEventListener('click', onPlayerClick, true);
     host?.removeEventListener('dblclick', onPlayerDblClick, true);
     cancelAnimationFrame(bothRaf);
