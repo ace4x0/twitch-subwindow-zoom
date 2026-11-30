@@ -60,7 +60,7 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Two boxes** = 1 + 2 (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
 | **Full stream** (Alt+0) | Back to the normal view. |
 | **▶ Auto** | Auto play: zooms whichever of Window 1 / 2 is playing; full stream when both or neither are. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
-| **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Each stream / VOD keeps its own list, saved through reloads until noon the next day. |
+| **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Each stream / VOD keeps its own list, saved through reloads for 12 hours from its first round. The bin button (or **Clear rounds** in More options) wipes it. |
 | **Gear** = More options | Opens the menu below. |
 
 **More options** (the gear menu):
@@ -81,6 +81,7 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Set 1 / 2 / 3, Set votes, Set streamer** | Drag a box over the video to define that area (saved per channel). |
 | **Show boxes** | Outline every saved area on the full stream so you can check they line up. |
 | **Defaults** | Restore the built-in areas. |
+| **Clear rounds** | Wipe the Rounds list for this stream / VOD (click twice). |
 | **Show tips** | Show the first-time tips again. |
 
 Leaving fullscreen (Esc) returns to the normal view.

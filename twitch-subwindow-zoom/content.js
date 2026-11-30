@@ -1622,6 +1622,7 @@
     zoom: svg('<rect x="6" y="5" width="8" height="6" rx="1"/><path d="M1.5 5V1.5H5M18.5 11v3.5H15M1.5 11v3.5H5M18.5 5V1.5H15"/>'),
     help: svg('<circle cx="10" cy="8" r="6.5"/><text x="10" y="11.4" text-anchor="middle">?</text>'),
     copy: svg('<rect x="6" y="4" width="10" height="11" rx="1.5"/><path d="M4 12V2.5A1 1 0 0 1 5 1.5h7"/>'),
+    trash: svg('<path d="M3.5 4.5h13M8 4.5V2.8h4v1.7M5.2 4.5l.9 10h7.8l.9-10M8.5 7.5v4.5M11.5 7.5v4.5"/>'),
     keys: svg('<rect x="1.5" y="3" width="17" height="10" rx="2"/><path d="M5 6.5h1M9.5 6.5h1M14 6.5h1M6 10h8"/>'),
   };
 
@@ -1713,11 +1714,11 @@
   // Rounds are saved per stream / VOD (its page address) until noon, so
   // a reload doesn't lose them. Name pictures are kept as PNGs, and each
   // name's letter pattern as packed bits so a reloaded round still matches.
-  let roundsKey = null, roundsLoading = false, saveTimer = 0;
+  let roundsKey = null, roundsLoading = false, saveTimer = 0, roundsStarted = null;
   const streamKey = () => 'rounds:' + location.hostname.replace(/^www\./, '') + location.pathname.toLowerCase().replace(/\/+$/, '');
-  // Kept until the next noon: streams run from the evening to past midnight,
-  // and nothing is on at noon.
-  const endOfDay = () => { const d = new Date(); if (d.getHours() >= 12) d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0); return d.getTime(); };
+  // Kept for 12 hours from the first saved round (no stream lasts that long,
+  // and a VOD watched at any time of day keeps its list while it's watched).
+  const ROUNDS_KEEP_MS = 12 * 3600 * 1000;
   function packSig(sig) {
     const b = new Uint8Array(Math.ceil(sig.length / 8));
     for (let i = 0; i < sig.length; i++) if (sig[i]) b[i >> 3] |= 1 << (i & 7);
@@ -1742,13 +1743,14 @@
     if (key === roundsKey) return;
     roundsKey = key;
     rounds.length = 0;
-    curRound = null; curSigs = [null, null]; voteCand = null;
+    curRound = null; curSigs = [null, null]; voteCand = null; roundsStarted = null;
     roundsLoading = true;
     chrome.storage.local.get(null).then((all) => {
       const now = Date.now(), old = Object.keys(all).filter((k) => k.startsWith('rounds:') && !(all[k]?.exp > now));
       if (old.length) chrome.storage.local.remove?.(old);
       const saved = all[key];
       if (roundsKey === key && saved?.exp > now && Array.isArray(saved.list)) {
+        roundsStarted = saved.started || saved.exp - ROUNDS_KEEP_MS;
         for (const r of saved.list) {
           try {
             rounds.push({ sig1: unpackSig(r.s1), sig2: unpackSig(r.s2), img1: imgToCanvas(r.i1), img2: imgToCanvas(r.i2),
@@ -1758,6 +1760,20 @@
         rounds.sort((a, b) => a.t0 - b.t0);
       }
     }).catch(() => {}).finally(() => { if (roundsKey === key) { roundsLoading = false; renderScore(); } });
+  }
+  // Wipe this stream's list (Rounds panel / More options).
+  function clearRounds() {
+    clearTimeout(saveTimer); saveTimer = 0;
+    rounds.length = 0;
+    curRound = null; curSigs = [null, null]; voteCand = null; roundsStarted = null;
+    if (roundsKey) chrome.storage.local.remove?.(roundsKey);
+    renderScore();
+  }
+  // Destructive buttons ask for a second click within 3 s.
+  function confirmClick(btn, msg, act) {
+    if (btn.dataset.armed) { delete btn.dataset.armed; delete btn.dataset.msg; act(); return; }
+    btn.dataset.armed = '1'; btn.dataset.msg = msg;
+    setTimeout(() => { delete btn.dataset.armed; if (btn.dataset.msg === msg) delete btn.dataset.msg; }, 3000);
   }
   function saveRounds() {   // at most every 2 s while votes keep changing
     if (saveTimer) return;
@@ -1769,7 +1785,9 @@
         s1: packSig(r.sig1), s2: packSig(r.sig2), i1: r.img1.toDataURL('image/png'), i2: r.img2.toDataURL('image/png'),
         L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1,
       }));
-      chrome.storage.local.set({ [key]: { exp: endOfDay(), list } }).catch(() => {});
+      if (!list.length) return;
+      if (!roundsStarted) roundsStarted = Date.now();
+      chrome.storage.local.set({ [key]: { started: roundsStarted, exp: roundsStarted + ROUNDS_KEEP_MS, list } }).catch(() => {});
     }, 2000);
   }
 
@@ -1939,6 +1957,7 @@
           <button data-act="guides" title="Outline every saved area on the full stream so you can check they line up">Show boxes</button>
           <button data-act="defaults" title="Restore default areas for this channel">Defaults</button>
         </div>
+        <button class="tsz-row tsz-plain" data-act="clearrounds" title="Wipe the Rounds list for this stream / VOD">${I.trash}<span>Clear rounds</span></button>
         <button class="tsz-row tsz-plain" data-act="tips">${I.help}<span>Show tips</span></button>
       </div>`;
     swallow(bar);
@@ -1979,6 +1998,12 @@
       else if (b.dataset.act === 'menu') { host.classList.toggle('tsz-menu-open'); fitMenu(); updateButtons(); }
       else if (b.dataset.act === 'score') toggleScore();
       else if (b.dataset.act === 'tips') { closeMenu(); showTips(); }
+      else if (b.dataset.act === 'clearrounds') {
+        useRoundsFor(streamKey());
+        const label = b.querySelector('span');
+        confirmClick(b, 'armed', () => { clearRounds(); label.textContent = 'Rounds cleared'; setTimeout(() => { label.textContent = 'Clear rounds'; }, 2000); });
+        if (b.dataset.armed) { label.textContent = 'Click again to clear'; setTimeout(() => { if (label.textContent === 'Click again to clear') label.textContent = 'Clear rounds'; }, 3000); }
+      }
       else if (b.dataset.act === 'pip') { regions.pipOn = regions.pipOn === false; saveRegions(); applyZoom(); }
       else if (b.dataset.act === 'flash') { regions.flashOn = regions.flashOn === false; saveRegions(); updateButtons(); }
       else if (b.dataset.act === 'w3full') {
@@ -2081,11 +2106,13 @@
     scoreEl.hidden = !scoreOpen;
     scoreEl.innerHTML = `<div class="tsz-score-head">${ICONS.trophy}<span>Rounds</span>
       <button data-act="copy" title="Copy the rounds as a picture (to paste into Discord etc.)">${ICONS.copy}</button>
+      <button data-act="clear" title="Clear this stream's rounds">${ICONS.trash}</button>
       <button data-act="close" title="Close">×</button></div><div class="tsz-score-body"></div>`;
     swallow(scoreEl);
     scoreEl.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (b?.dataset.act === 'close') toggleScore();
+      else if (b?.dataset.act === 'clear') { useRoundsFor(streamKey()); confirmClick(b, 'Click again to clear', clearRounds); }
       else if (b?.dataset.act === 'copy') copyScore(b);
     });
     host.appendChild(scoreEl);
