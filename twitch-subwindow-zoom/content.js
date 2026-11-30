@@ -604,6 +604,10 @@
       if (p) frames.push(p);
       frames.sort((a, b) => a.x0 - b.x0);
     }
+    if (frames.length === 0) {   // both may hold vertical videos: find both by their side bars
+      const pf = pillarFrames(L, W, H);
+      if (pf) frames.push(...pf);
+    }
     if (frames.length !== 2) return null;
     frames.forEach(refineFrame);
     for (const f of frames) if (f.borrowedTop) {   // follow the refined partner
@@ -645,6 +649,58 @@
     return best && { x0: best.x0, x1: best.x1, top: f.top, bot: f.bot, full: true, borrowedTop: f, pillar: true };
   }
 
+  // Both frames showing vertical videos: neither has black above / below the
+  // picture, only tall black bars down both sides. Find those bars (columns
+  // whose longest dark run is long and starts / ends at the same rows as their
+  // neighbours'), then pick two pairs of bars that make two frames of the same
+  // size at the same height.
+  function pillarFrames(L, W, H) {
+    const runs = [];
+    for (let x = 0; x < W; x++) {
+      let best = null, s = -1;
+      for (let y = 0; y <= H; y++) {
+        const d = y < H && L[y * W + x] < 28;
+        if (d && s < 0) s = y;
+        if (!d && s >= 0) { if (!best || y - s > best.e - best.s) best = { s, e: y }; s = -1; }
+      }
+      runs.push(best && best.e - best.s >= 0.25 * H ? best : null);
+    }
+    const bars = [];
+    for (let x = 0; x < W;) {
+      if (!runs[x]) { x++; continue; }
+      const g = { s: x, ys: [], ye: [] };
+      // group by where the dark run ends: the top of a bar can be cut short by
+      // the VIDEO / WINNER tag in the frame's corner, the bottom can't
+      while (x < W && runs[x] && (!g.ye.length || Math.abs(runs[x].e - g.ye[g.ye.length - 1]) <= 3)) {
+        g.ys.push(runs[x].s); g.ye.push(runs[x].e); x++;
+      }
+      g.e = x;
+      if (g.e - g.s >= 0.015 * W) {
+        const med = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+        bars.push({ s: g.s / W, e: g.e / W, top: med(g.ys) / H, bot: med(g.ye) / H });
+      }
+    }
+    const frame = (a, b) => {
+      const w = b.e - a.s;
+      if (Math.abs(a.top - b.top) > 0.02 || Math.abs(a.bot - b.bot) > 0.02) return null;
+      if (w < 0.2 || w > 0.6 || b.s - a.e < 0.05) return null;
+      return { x0: a.s, x1: b.e, top: Math.min(a.top, b.top), bot: Math.max(a.bot, b.bot), full: true, barW: a.e - a.s };
+    };
+    let best = null;
+    for (let i = 0; i < bars.length; i++) for (let j = i + 1; j < bars.length; j++) {
+      const f1 = frame(bars[i], bars[j]);
+      if (!f1) continue;
+      for (let k = j + 1; k < bars.length; k++) for (let l = k + 1; l < bars.length; l++) {
+        const f2 = frame(bars[k], bars[l]);
+        if (!f2 || Math.abs(f1.bot - f2.bot) > 0.02) continue;
+        const err = Math.abs((f1.x1 - f1.x0) - (f2.x1 - f2.x0));
+        if (err > 0.15 * (f1.x1 - f1.x0)) continue;
+        if (!best || err < best.err) best = { err, f: [f1, f2] };
+      }
+    }
+    return best && best.f;
+  }
+
   // The coarse scan works on a shrunk copy, where the frame's thin grey border
   // blurs into the black and shifts edges by a pixel or two. Re-measure each
   // edge at full resolution in a thin strip: the edge is where >=80% of the
@@ -676,7 +732,8 @@
       }
     }
     // top / bottom: rows across the middle half of the frame (avoids VIDEO/WINNER tags)
-    const w = f.x1 - f.x0, mx0 = f.x0 + w * 0.25, mx1 = f.x0 + w * 0.75;
+    const w = f.x1 - f.x0;
+    const [mx0, mx1] = f.barW ? [f.x0 + 0.003, f.x0 + f.barW - 0.003] : [f.x0 + w * 0.25, f.x0 + w * 0.75];
     for (const side of ['top', 'bot']) {
       if (side === 'top' && f.borrowedTop) continue;   // covered by the popup
       const a = f[side] - M, b = f[side] + M;
