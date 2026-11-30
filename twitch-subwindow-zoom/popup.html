@@ -16,12 +16,25 @@
   input:focus-visible + .sw { outline: 2px solid #bf94ff; outline-offset: 2px; }
   p { margin: 10px 0 0; color: #adadb8; font-size: 12px; }
   .soon { opacity: 0.45; cursor: default; }
+  .upd { display: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 6px; background: #1f9d55; color: #fff; font-size: 12px; }
+  .upd b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .upd a { color: #fff; font-weight: 700; }
+  .upd ol { margin: 6px 0 0; padding-left: 18px; }
   .ver { margin-top: 12px; color: #6b6b75; font-size: 11px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Twitch Sub-Window Zoom</h1>
+  <div class="upd" id="upd">
+    <b id="upd-title"></b>
+    <a id="upd-link" target="_blank" rel="noopener">Download it from GitHub</a>
+    <ol>
+      <li>Unzip it over your old folder</li>
+      <li>In <code>chrome://extensions</code>, click reload &#8635; on this extension</li>
+      <li>Reload Twitch</li>
+    </ol>
+  </div>
   <label>Twitch <span class="st" id="tw-state">On</span><input type="checkbox" id="tw"><span class="sw"></span></label>
   <label class="soon" title="YouTube support isn't working yet">YouTube <span class="st">Coming later</span><input type="checkbox" disabled><span class="sw"></span></label>
   <p>Off = that site looks and works as normal. Your settings are kept.</p>
