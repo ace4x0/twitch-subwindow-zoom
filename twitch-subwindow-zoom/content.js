@@ -684,6 +684,14 @@
       const w = b.e - a.s;
       if (Math.abs(a.top - b.top) > 0.02 || Math.abs(a.bot - b.bot) > 0.02) return null;
       if (w < 0.2 || w > 0.6 || b.s - a.e < 0.05) return null;
+      // the picture between the bars must be solid along its edges (not text on black)
+      const lit = (fx) => {
+        const x = Math.min(W - 1, Math.max(0, Math.round(fx * W)));
+        const y0 = Math.round(a.top * H), y1 = Math.round(a.bot * H);
+        let n = 0; for (let y = y0; y < y1; y++) if (L[y * W + x] >= 28) n++;
+        return n / Math.max(1, y1 - y0);
+      };
+      if ((lit(a.e + 0.5 / W) + lit(b.s - 1.5 / W)) / 2 < 0.5) return null;
       return { x0: a.s, x1: b.e, top: Math.min(a.top, b.top), bot: Math.max(a.bot, b.bot), full: true, barW: a.e - a.s };
     };
     let best = null;
@@ -818,10 +826,18 @@
     }
     let a = 0; while (a < W && colDark[a]) a++;
     let b = W; while (b > a && colDark[b - 1]) b--;
+    if (a >= W) return null;              // whole frame black: can't tell, keep what we had
     if (a >= 0.08 * W && W - b >= 0.08 * W && b - a >= 0.15 * W) {
+      // Black down both sides. A real vertical video has solid picture all the
+      // way down its left and right edges and a phone-like shape (9:16 .. 4:5).
+      // A title card (white text on black) or a fade / dark scene doesn't: then
+      // we can't tell, so keep the shape we had rather than flip back and forth.
+      const lit = (x) => { let n = 0; for (let y = 0; y < H; y++) if (L[y * W + x] >= 28) n++; return n / H; };
+      const edge = (lit(a) + lit(a + 1) + lit(b - 1) + lit(b - 2)) / 4;
+      const ratio = (b - a) / (H * (f.bot - f.top) / (y1 - y0));
+      if (edge < 0.5 || ratio < 0.45 || ratio > 0.85) return null;
       return { mode: 'pillar', x0: f.x0 + (a / W) * (f.x1 - f.x0), x1: f.x0 + (b / W) * (f.x1 - f.x0) };
     }
-    if (a >= W) return null;              // whole frame black: can't tell, keep what we had
     return { mode: 'wide' };
   }
   const shapeSeen = { 1: null, 2: null };
