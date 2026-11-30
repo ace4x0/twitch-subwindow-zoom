@@ -357,3 +357,11 @@
 .tsz-tips-ok:hover { background: #a970ff; }
 
 .tsz-host.tsz-anim .tsz-pip { visibility: hidden; }
+
+/* Twitch stretches every canvas inside the player to fill it; the name
+   pictures in Rounds have no inline size of their own, so pin it here. */
+.tsz-score canvas.tsz-sname {
+  position: static !important; display: block !important;
+  width: auto !important; height: 20px !important; max-width: 100% !important;
+  inset: auto !important; transform: none !important;
+}
