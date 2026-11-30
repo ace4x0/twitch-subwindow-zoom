@@ -778,7 +778,9 @@
     const [mx0, mx1] = f.barW ? [f.x0 + 0.003, f.x0 + f.barW - 0.003] : [f.x0 + w * 0.25, f.x0 + w * 0.75];
     for (const side of ['top', 'bot']) {
       if (side === 'top' && f.borrowedTop) continue;   // covered by the popup
-      const a = f[side] - M, b = f[side] + M;
+      // search further outward (up to 5%) than inward: an empty frame's corner
+      // tag can make the coarse scan stop well short of the real edge
+      const a = side === 'top' ? f.top - 0.05 : f.bot - M, b = side === 'top' ? f.top + M : f.bot + 0.05;
       const { L, W, H } = grab(mx0, a, mx1, b, 4000, 4000);
       const rows = [];
       for (let y = 0; y < H; y++) rows.push(darkFrac(L, y * W, 0, W, 1) >= 0.8);
