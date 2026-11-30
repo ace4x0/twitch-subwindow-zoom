@@ -52,29 +52,36 @@ these to zoom without going fullscreen.
 While zoomed into a window, click anywhere on it to go back to the full stream
 (or to 1 + 2, if that's where you zoomed in from).
 
-| Control | Action |
+The toolbar uses small pictures; hover any button for what it does.
+
+| Button | Action |
 |---|---|
-| **Window 1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = top-right video. Shift-click = zoom without fullscreen. Click again to toggle off. |
-| **1 + 2** (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Vote numbers / streamer / popup overlays still show. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
-| **Full stream** (Alt+0) | Back to normal view |
-| **Set 1 / 2 / 3** | Drag a box over the video to define that window's area (saved per channel) |
-| **Votes** | Show the two vote numbers in the bottom-right corner while zoomed. The extension reads the numbers and shows them as clean text; if it isn't sure of a reading it shows a picture of them instead. Hover for what it's reading. On by default. |
-| **Names** | Show each contestant's name: top-left when zoomed into Window 1 / 2, and above each window in 1 + 2. On by default. |
-| **Set votes** | Drag a box around the left vote number, then the right one, if the copy shows the wrong spot |
-| **Streamer** | Toggle a live copy of the streamer (bottom-left of the stream) in the bottom-left corner while zoomed. On by default. |
-| **Set streamer** | Drag a box around the streamer if the copy is off |
-| **Popup** | While zoomed on Window 1 or 2, show a live copy of the top-right popup (Window 3) in the top-right corner when it appears — same share of the screen as on stream. Only shows on a view that isn't set to auto-switch. On by default. |
-| **Auto 2→3** | When zoomed on Window 2, switch to (zoom into) Window 3 when it appears and back when it leaves. The dot turns green when Window 3 is detected; hover the button for what it sees. On by default. |
-| **Auto 1→3** | Same, but from Window 1. On by default. |
-| **Both** | Turns Auto 1→3 and Auto 2→3 on or off together. |
-| **Auto play** | Watches Windows 1 and 2: zooms whichever one is playing while the other is frozen; full stream when both or neither are playing. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
-| **1+2 when both play** | Auto play option: when both clips are playing, show **1 + 2** side by side instead of the full stream. Off by default. |
-| **Keep zoom on pause** | Auto play option: when both clips are paused, stay on the current view instead of going to the full stream, until a clip plays again. Off by default. |
-| **Transition** | How the picture moves when the view changes. **Zoom** (default): it glides into a window and back out, slides between windows, and splits into 1 + 2. **Fade**: a quick cross-fade. **Off**: an instant cut. Click to cycle. |
-| **Speed** | How quickly Auto play switches: **Quick** (good for fast back-and-forth), **Normal** (default) or **Steady** (ignores short blips). Click to cycle. |
-| **Auto stream→3** | Same, but from the full (unzoomed) stream. Off by default. In **1 + 2** mode, and on the full stream while **Auto play** is on, the button controls separate remembered settings for those (both on by default). |
-| **Show boxes** | Outline + label every saved area on the full stream so you can check they line up. Click again to hide. |
-| **Defaults** | Restore built-in areas |
+| **1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = the top-right popup. Shift-click = zoom without fullscreen. Click again to toggle off. |
+| **Two boxes** = 1 + 2 (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
+| **Full stream** (Alt+0) | Back to the normal view. |
+| **▶ Auto** | Auto play: zooms whichever of Window 1 / 2 is playing; full stream when both or neither are. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
+| **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Rounds are collected while the page is open. |
+| **Gear** = More options | Opens the menu below. |
+
+**More options** (the gear menu):
+
+| Option | Action |
+|---|---|
+| **Votes** | The two vote numbers, bottom-right, while zoomed. Read as clean text; if a reading is unsure a picture of the numbers is shown instead. On by default. |
+| **Names** | Each contestant's name: top-left when zoomed into Window 1 / 2, and above each window in 1 + 2. On by default. |
+| **Streamer** | A live copy of the streamer, bottom-left, while zoomed. On by default. |
+| **Popup copy** | While zoomed on Window 1 or 2, a live copy of the popup (Window 3) top-right when one appears. On by default. |
+| **Other window** | While zoomed on Window 1 or 2, a small live view of the other window, top-right. Click it to switch. On by default. |
+| **Name flash** | The contestant's name shows big in the middle for a moment when a new one is zoomed. On by default. |
+| **1 + 2 when both play** | Auto play: when both clips are playing, show 1 + 2 instead of the full stream. Off by default. |
+| **Keep zoom on pause** | Auto play: when both clips are paused, stay on the current view until a clip plays again. Off by default. |
+| **Speed** | How quickly Auto play switches: **Quick** (fast back-and-forth), **Normal** (default) or **Steady** (ignores short blips). |
+| **Transition** | How the picture moves when the view changes: **Zoom** (default) glides in and out and slides between windows, **Fade** cross-fades, **Off** cuts. |
+| **Popups go to Window 3** | From full stream / Window 1 / Window 2 / 1 + 2: switch to Window 3 when a popup appears and back when it leaves. The dot turns green while a popup is seen. All on by default (from the full stream: on while Auto play is on). |
+| **Set 1 / 2 / 3, Set votes, Set streamer** | Drag a box over the video to define that area (saved per channel). |
+| **Show boxes** | Outline every saved area on the full stream so you can check they line up. |
+| **Defaults** | Restore the built-in areas. |
+| **Show tips** | Show the first-time tips again. |
 
 Leaving fullscreen (Esc) returns to the normal view.
 
