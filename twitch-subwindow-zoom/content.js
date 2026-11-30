@@ -1005,7 +1005,7 @@
         (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${LEAVE_CHECKS}` : ''),
       `shapes  W1 ${autoLayout?.shape1?.mode || 'wide'}  W2 ${autoLayout?.shape2?.mode || 'wide'}`,
       m(1), m(2),
-      `popup ${w3Seen ? 'SEEN' : 'no'}  ${w3Status || ''}`,
+      `popup ${w3Seen ? 'SEEN' : 'no'}` + (w3Seen && w3Box ? `  box x ${w3Box.x.toFixed(3)}-${(w3Box.x + w3Box.w).toFixed(3)} y ${w3Box.y.toFixed(3)}-${(w3Box.y + w3Box.h).toFixed(3)}` : '') + `  ${w3Status || ''}`,
       `votes ${voteStatus || '-'}`,
     ].join('\n');
   }
@@ -1574,9 +1574,22 @@
     }
   });
   function barWanted() { return barChannels.includes(channel) || layoutOK || !!active || !!cal || showGuides; }
+  // crump.gg shows its own title banner over the top of the player (outside
+  // it, layered above) whenever the mouse is over it, except in fullscreen.
+  // Push the toolbar and hint pill down below that banner.
+  function clearSiteBanner() {
+    let room = 0;
+    if (SITE === 'crump' && !document.fullscreenElement) {
+      const banner = host.closest('.cr-watch-main')?.querySelector(':scope > .z-20');
+      if (banner) room = Math.max(0, Math.round(banner.getBoundingClientRect().bottom - host.getBoundingClientRect().top));
+      if (room > host.clientHeight / 3) room = 0;   // something else; don't push the bar off the player
+    }
+    host.style.setProperty('--tsz-top', room + 'px');
+  }
   function revealBar(e) {
     if (!host) return;
     if (e) { updateHover(e); updateHints(e); }
+    clearSiteBanner();
     host.classList.toggle('tsz-offsite', !barWanted());
     if (!barWanted()) { host.classList.remove('tsz-show'); return; }
     host.classList.add('tsz-show');
