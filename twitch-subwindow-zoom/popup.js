@@ -1,5 +1,6 @@
 // One switch per site. Off = that site looks and works as normal.
-const SITES = [['tw', 'enabled'], ['yt', 'enabledYouTube']];
+// YouTube support is parked (not working yet): only Twitch has a live switch.
+const SITES = [['tw', 'enabled']];
 const show = (id, on) => {
   document.getElementById(id).checked = on;
   document.getElementById(id + '-state').textContent = on ? 'On' : 'Off';

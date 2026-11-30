@@ -1,14 +1,12 @@
-// Badge on the toolbar icon: "OFF" when switched off on both sites,
-// "TW" / "YT" when it's only on for one of them.
+// Shows "OFF" on the toolbar icon while Twitch is switched off.
+// (YouTube support is parked; when it's back, also show "TW" / "YT" here.)
 const show = (g) => {
-  const tw = g.enabled !== false, yt = g.enabledYouTube !== false;
-  const text = tw && yt ? '' : tw ? 'TW' : yt ? 'YT' : 'OFF';
-  chrome.action.setBadgeText({ text });
+  chrome.action.setBadgeText({ text: g.enabled === false ? 'OFF' : '' });
   chrome.action.setBadgeBackgroundColor({ color: '#777' });
 };
-const refresh = () => chrome.storage.local.get(['enabled', 'enabledYouTube']).then(show);
+const refresh = () => chrome.storage.local.get('enabled').then(show);
 chrome.runtime.onStartup.addListener(refresh);
 chrome.runtime.onInstalled.addListener(refresh);
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area === 'local' && (ch.enabled || ch.enabledYouTube)) refresh();
+  if (area === 'local' && ch.enabled) refresh();
 });

@@ -15,6 +15,7 @@
   input:checked + .sw::after { left: 21px; }
   input:focus-visible + .sw { outline: 2px solid #bf94ff; outline-offset: 2px; }
   p { margin: 10px 0 0; color: #adadb8; font-size: 12px; }
+  .soon { opacity: 0.45; cursor: default; }
   .ver { margin-top: 12px; color: #6b6b75; font-size: 11px; }
 </style>
 </head>
@@ -22,7 +23,7 @@
 <div class="wrap">
   <h1>Twitch Sub-Window Zoom</h1>
   <label>Twitch <span class="st" id="tw-state">On</span><input type="checkbox" id="tw"><span class="sw"></span></label>
-  <label>YouTube <span class="st" id="yt-state">On</span><input type="checkbox" id="yt"><span class="sw"></span></label>
+  <label class="soon" title="YouTube support isn't working yet">YouTube <span class="st">Coming later</span><input type="checkbox" disabled><span class="sw"></span></label>
   <p>Off = that site looks and works as normal. Your settings are kept.</p>
   <div class="ver" id="ver"></div>
 </div>
