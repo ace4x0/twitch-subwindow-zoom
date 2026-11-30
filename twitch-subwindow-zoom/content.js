@@ -840,9 +840,10 @@
   // Shape of the video inside each frame: vertical videos are pillarboxed
   // (black down both sides, full frame height). Needs the same answer twice
   // in a row before switching, so a dark scene can't flip it for one check.
-  function picShape(f) {
+  function picShape(f, lowerHalf = false) {
     // skip the top strip of the frame: the VIDEO / WINNER tags sit there
-    const y0 = f.top + 0.045, y1 = f.bot - 0.01;
+    // (lowerHalf: a popup covers Window 2's top, look below it)
+    const y0 = lowerHalf ? (f.top + f.bot) / 2 : f.top + 0.045, y1 = f.bot - 0.01;
     const H = 120, W = Math.max(40, Math.round(H * (f.x1 - f.x0) / (y1 - y0) * video.videoWidth / video.videoHeight));
     const { L } = grab(f.x0, y0, f.x1, y1, W, H);
     const colDark = [];
@@ -884,7 +885,7 @@
     if (!autoLayout) return;
     let changed = false;
     autoLayout.frames.forEach((f, i) => {
-      const n = i + 1, sh = picShape(f);
+      const n = i + 1, sh = picShape(f, n === 2 && (w3Seen || w3Hits > 0));
       if (!sh) return;
       const prev = shapeSeen[n]; shapeSeen[n] = sh;
       const same = prev && prev.mode === sh.mode &&
