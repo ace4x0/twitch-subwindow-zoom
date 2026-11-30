@@ -339,7 +339,9 @@
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
   const nameScratch = document.createElement('canvas');
-  function captureName(n, r) {
+  // requireBadge: only take it if the number badge is found (a popup sliding
+  // over the label changes the pixels too, and must not replace the name).
+  function captureName(n, r, requireBadge = false) {
     const vw = video.videoWidth, vh = video.videoHeight;
     const w = Math.round(r.w * vw), h = Math.round(r.h * vh);
     nameScratch.width = w; nameScratch.height = h;
@@ -347,6 +349,7 @@
     sctx.drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, w, h);
     let b = null;
     try { b = nameBounds(sctx.getImageData(0, 0, w, h).data, w, h, n); } catch (e) { /* unreadable */ }
+    if (!b && requireBadge) return false;
     if (!b) b = { x: 0, y: 0, w, h };
     let c = nameCache[n];
     if (!c) c = nameCache[n] = document.createElement('canvas');
@@ -354,6 +357,7 @@
     c.getContext('2d').drawImage(nameScratch, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
     c.fresh = true;
     c.region = r;
+    return true;
   }
   function updateNameCache() {
     if (!video?.videoWidth || !layoutOK) return;
@@ -365,7 +369,7 @@
       const moved = !c || !c.region || ['x', 'y', 'w', 'h'].some((k) => Math.abs(c.region[k] - r[k]) > 0.002);
       if (moved) { captureName(n, r); nameCache[n].sig = sig; nameCache[n].pending = 0; changed = true; continue; }
       if (sigDiff(sig, c.sig) > 0.5) {   // same name: <=0.20, different names: >=0.83 on screenshots
-        if (++c.pending >= 2) { captureName(n, r); c.sig = sig; c.pending = 0; changed = true; }
+        if (++c.pending >= 2 && captureName(n, r, true)) { c.sig = sig; c.pending = 0; changed = true; }
       } else c.pending = 0;
     }
     if (changed) drawNameOverlay();
