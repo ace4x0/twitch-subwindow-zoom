@@ -1168,6 +1168,9 @@
     const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : m1 && m2 && regions.playBoth === true ? BOTH : 0;
     const current = active === 3 && autoSwitched !== null ? autoSwitched : active;
     if (current === want) { leaveWant = null; leaveCount = 0; return; }
+    // "Keep zoom on pause": neither clip playing -> stay on the current view
+    // until one starts again (instead of going to the full stream).
+    if (want === 0 && !m1 && !m2 && current !== 0 && regions.pauseKeep === true) { leaveWant = null; leaveCount = 0; return; }
     // Zooming in is quick; leaving a zoomed window waits until the new choice
     // has held for ~3 s, so a quiet moment or a blip in the other window
     // doesn't throw you out of a video that's still playing.
@@ -1330,11 +1333,14 @@
       const on = regions.autoPlay !== false;
       ap.classList.toggle('tsz-on', on);
       setTitle(ap, 'Zoom whichever of Window 1 / 2 is playing; ' +
-        (regions.playBoth === true ? '1 + 2 when both are, full stream when neither is. ' : 'full stream when both or neither are. ') +
+        (regions.playBoth === true ? '1 + 2 when both are; ' : 'full stream when both are; ') +
+        (regions.pauseKeep === true ? 'stays put when neither is. ' : 'full stream when neither is. ') +
         'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off'));
     }
     const pb = bar.querySelector('[data-act="playboth"]');
     if (pb) { pb.classList.toggle('tsz-on', regions.playBoth === true); pb.disabled = regions.autoPlay === false; }
+    const pk = bar.querySelector('[data-act="pausekeep"]');
+    if (pk) { pk.classList.toggle('tsz-on', regions.pauseKeep === true); pk.disabled = regions.autoPlay === false; }
     const ps = bar.querySelector('[data-act="playspeed"]');
     if (ps) {
       const t = 'Speed: ' + speed().label;
@@ -1435,6 +1441,7 @@
       <button data-act="popup" title="While zoomed on Window 1 or 2, show the top-right popup (Window 3) in the top-right corner when it appears">Popup</button>
       <button data-act="autoplay">Auto play</button>
       <button data-act="playboth" title="Auto play: when both clips are playing, show 1 + 2 side by side instead of the full stream">1+2 when both play</button>
+      <button data-act="pausekeep" title="Auto play: when both clips are paused, stay on the current view instead of going to the full stream">Keep zoom on pause</button>
       <button data-act="playspeed" title="Auto play: how quickly it switches. Quick suits fast back-and-forth; Steady ignores short blips">Speed: Normal</button>
       <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
       <button data-act="auto13">Auto 1→3 <span class="tsz-dot"></span></button>
@@ -1487,6 +1494,11 @@
         saveRegions();
         updateButtons();
       }
+      else if (b.dataset.act === 'pausekeep') {
+        regions.pauseKeep = regions.pauseKeep !== true;
+        saveRegions();
+        updateButtons();
+      }
       else if (b.dataset.act === 'playspeed') {
         const i = SPEED_ORDER.indexOf(regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal');
         regions.playSpeed = SPEED_ORDER[(i + 1) % SPEED_ORDER.length];
@@ -1522,7 +1534,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pauseKeep: regions.pauseKeep, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
