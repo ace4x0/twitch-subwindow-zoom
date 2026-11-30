@@ -1516,9 +1516,16 @@
 
   // In 1 + 2: click a window to zoom it. Zoomed from 1 + 2: click to go back.
   // Runs in the capture phase so Twitch doesn't also treat the click as pause.
+  function coversPlayer(el) {
+    const r = el.getBoundingClientRect(), h = host.getBoundingClientRect();
+    return r.width >= 0.8 * h.width && r.height >= 0.8 * h.height;
+  }
   function onPlayerClick(e) {
     if (!host || cal) return;
-    if (e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"], .media-controls')) return;
+    const ctl = e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"], .media-controls');
+    // Twitch covers the whole paused player with an invisible "Play" button;
+    // that's not a control to leave alone, it's the picture.
+    if (ctl && !(ctl.tagName === 'BUTTON' && coversPlayer(ctl))) return;
     const fw = fullStreamWindowAt(e);
     if (fw) { // full stream: click Window 1 / 2 to zoom + fullscreen it
       e.stopPropagation(); e.preventDefault();
