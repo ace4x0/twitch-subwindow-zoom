@@ -247,3 +247,9 @@
   white-space: pre;
   pointer-events: none;
 }
+
+/* View transitions: overlays wait until the picture has landed. */
+.tsz-host.tsz-anim .tsz-meter,
+.tsz-host.tsz-anim .tsz-streamer,
+.tsz-host.tsz-anim .tsz-popup,
+.tsz-host.tsz-anim .tsz-name { visibility: hidden; }

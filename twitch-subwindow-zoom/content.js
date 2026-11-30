@@ -116,6 +116,23 @@
   }
 
   function applyZoom() {
+    const from = lastView, fromP = lastPieces;
+    applyZoomNow();
+    const to = active;
+    let toP = null;
+    try { toP = viewPieces(to); } catch (e) { toP = null; }
+    if (from !== to && fromP && toP && transitionMode() !== 'off' && !cal && !showGuides && !document.hidden) {
+      startTransition(fromP, toP);
+    } else if (trans && from === to && toP) {
+      trans.toP = toP;   // same view, new geometry (player resized, popup grew): aim there
+    } else if (from !== to) {
+      endTransition();
+    }
+    lastView = to;
+    lastPieces = toP;
+  }
+
+  function applyZoomNow() {
     if (!video || !host) return;
     video.style.transform = '';
     video.style.clipPath = '';
@@ -1207,29 +1224,8 @@
     const dpr = window.devicePixelRatio || 1;
     const CW = Math.round(pr.width * dpr), CH = Math.round(pr.height * dpr);
     bothCanvas.width = CW; bothCanvas.height = CH;
-    let src, dst;
-    const namesHere = active === BOTH && regions.namesOn !== false && layoutOK;
-    if (active === 3) {
-      // Window 3: popup + gift line stacked, as big as fits.
-      src = w3Pieces(regionFor(3)).map((r) => toSrc(r, vw, vh));
-      const Wt = Math.max(...src.map((s) => s.sw)), Ht = src.reduce((a, s) => a + s.sh, 0);
-      dst = stackLayout(src, Math.min(CW / Wt, CH / Ht), CW, CH);
-      bothDst = [];
-    } else {
-      // 1 + 2: fit each window into half the width (minus a small gap), same scale for both.
-      // With names on, keep a strip at the top free for them (tall vertical
-      // videos would otherwise fill the whole height and leave no room).
-      src = [R(1), R(2)].map((r) => toSrc(r, vw, vh));
-      const gap = 8 * dpr, halfW = (CW - gap) / 2;
-      const top = namesHere ? Math.round(CH * 0.09) : 0, availH = CH - top;
-      const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, availH / s.sh)));
-      dst = src.map((s, i) => {
-        const w = s.sw * k, h = s.sh * k;
-        const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
-        return { x, y: top + (availH - h) / 2, w, h };
-      });
-      bothDst = dst;
-    }
+    const { src, dst, namesHere } = canvasLayout(active, CW, CH, dpr);
+    bothDst = active === BOTH ? dst : [];
     const ctx = bothCanvas.getContext('2d');
     const draw = () => {
       ctx.fillStyle = '#000';
@@ -1247,6 +1243,148 @@
       bothRaf = requestAnimationFrame(draw);
     };
     draw();
+  }
+
+  // Where the canvas views draw from (video px) and to (canvas px, CW x CH).
+  function canvasLayout(view, CW, CH, dpr) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    let src, dst;
+    const namesHere = view === BOTH && regions.namesOn !== false && layoutOK;
+    if (view === 3) {
+      // Window 3: popup + gift line stacked, as big as fits.
+      src = w3Pieces(regionFor(3)).map((r) => toSrc(r, vw, vh));
+      const Wt = Math.max(...src.map((s) => s.sw)), Ht = src.reduce((a, s) => a + s.sh, 0);
+      dst = stackLayout(src, Math.min(CW / Wt, CH / Ht), CW, CH);
+    } else {
+      // 1 + 2: fit each window into half the width (minus a small gap), same scale for both.
+      // With names on, keep a strip at the top free for them (tall vertical
+      // videos would otherwise fill the whole height and leave no room).
+      src = [R(1), R(2)].map((r) => toSrc(r, vw, vh));
+      const gap = 8 * dpr, halfW = (CW - gap) / 2;
+      const top = namesHere ? Math.round(CH * 0.09) : 0, availH = CH - top;
+      const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, availH / s.sh)));
+      dst = src.map((s, i) => {
+        const w = s.sw * k, h = s.sh * k;
+        const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
+        return { x, y: top + (availH - h) / 2, w, h };
+      });
+    }
+    return { src, dst, namesHere };
+  }
+
+  // ---- Transitions between views (toolbar "Transition": Zoom / Fade / Off) ----
+  // Every view is a list of pieces: a rectangle of the video (s, video px)
+  // drawn at a rectangle of the player (d, fractions of the player box).
+  // During a view change a canvas over the player draws both views:
+  //   Zoom: pieces fly from where they are in the old view to where they are
+  //         in the new one (1 + 2 and Window 3 too), and what isn't in the
+  //         new view fades to black.
+  //   Fade: the new view fades in over the old one.
+  const TRANSITIONS = { zoom: 'Zoom', fade: 'Fade', off: 'Off' };
+  const TRANSITION_ORDER = ['zoom', 'fade', 'off'];
+  const transitionMode = () => (regions && regions.transition in TRANSITIONS ? regions.transition : 'zoom');
+  const TRANS_MS = { zoom: 380, fade: 300 };
+  let lastView = 0, lastPieces = null, trans = null;
+
+  function viewPieces(view) {
+    if (!video?.videoWidth || !host) return null;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const pr = visibleBox();
+    if (view === BOTH || view === 3) {
+      if (view === BOTH ? !(R(1) && R(2)) : !regionFor(3)) return null;
+      const { src, dst } = canvasLayout(view, pr.width, pr.height, 1);
+      return src.map((s, i) => ({ s, d: { x: dst[i].x / pr.width, y: dst[i].y / pr.height, w: dst[i].w / pr.width, h: dst[i].h / pr.height } }));
+    }
+    if (view === 0) {
+      const vr = video.getBoundingClientRect();
+      if (!vr.width) return null;
+      const c = contentBox(vr.width, vr.height);
+      return [{ s: { sx: 0, sy: 0, sw: vw, sh: vh },
+        d: { x: (vr.left - pr.left + c.x) / pr.width, y: (vr.top - pr.top + c.y) / pr.height, w: c.w / pr.width, h: c.h / pr.height } }];
+    }
+    const r = regionFor(view);
+    if (!r) return null;
+    const s = toSrc(r, vw, vh);
+    const k = Math.min(pr.width / s.sw, pr.height / s.sh);
+    const w = s.sw * k, h = s.sh * k;
+    return [{ s, d: { x: (pr.width - w) / 2 / pr.width, y: (pr.height - h) / 2 / pr.height, w: w / pr.width, h: h / pr.height } }];
+  }
+
+  // Where a piece of video would sit in another view: use that view's piece
+  // nearest to it (same scale and offset), so off-screen windows slide in.
+  function placeIn(pieces, s) {
+    const cx = s.sx + s.sw / 2, cy = s.sy + s.sh / 2;
+    const dist = (p) => {
+      const inX = cx >= p.s.sx && cx <= p.s.sx + p.s.sw, inY = cy >= p.s.sy && cy <= p.s.sy + p.s.sh;
+      return inX && inY ? 0 : Math.hypot(cx - (p.s.sx + p.s.sw / 2), cy - (p.s.sy + p.s.sh / 2));
+    };
+    const p = pieces.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+    const kx = p.d.w / p.s.sw, ky = p.d.h / p.s.sh;
+    return { x: p.d.x + (s.sx - p.s.sx) * kx, y: p.d.y + (s.sy - p.s.sy) * ky, w: s.sw * kx, h: s.sh * ky };
+  }
+  const lerpRect = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const zoomOf = (pieces) => Math.max(...pieces.map((p) => p.d.w / p.s.sw));
+
+  function endTransition() {
+    if (!trans) return;
+    cancelAnimationFrame(trans.raf);
+    trans.canvas.remove();
+    trans = null;
+    host?.classList.remove('tsz-anim');
+  }
+
+  function startTransition(fromP, toP) {
+    endTransition();
+    const mode = transitionMode();
+    const canvas = document.createElement('canvas');
+    canvas.className = 'tsz-both tsz-trans';
+    (bothCanvas || video).insertAdjacentElement('afterend', canvas);
+    host.classList.add('tsz-anim');
+    trans = { canvas, fromP, toP, mode, t0: performance.now(), raf: 0,
+              zoomIn: zoomOf(toP) >= zoomOf(fromP) * 0.999 };
+    const ctx = canvas.getContext('2d');
+    const frame = () => {
+      if (!trans || trans.canvas !== canvas || !video?.videoWidth) { endTransition(); return; }
+      const t = Math.min(1, (performance.now() - trans.t0) / TRANS_MS[mode]);
+      const e = ease(t);
+      const pr = visibleBox();
+      const op = (canvas.offsetParent || host).getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const CW = Math.round(pr.width * dpr), CH = Math.round(pr.height * dpr);
+      Object.assign(canvas.style, { left: pr.left - op.left + 'px', top: pr.top - op.top + 'px', width: pr.width + 'px', height: pr.height + 'px' });
+      if (canvas.width !== CW || canvas.height !== CH) { canvas.width = CW; canvas.height = CH; }
+      const put = (p, r, a = 1) => {
+        if (a <= 0) return;
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.drawImage(video, p.s.sx, p.s.sy, p.s.sw, p.s.sh, r.x * CW, r.y * CH, r.w * CW, r.h * CH);
+      };
+      const dim = (a) => { if (a > 0) { ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, CW, CH); } };
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, CW, CH);
+      const A = trans.fromP, B = trans.toP;
+      if (mode === 'fade') {
+        A.forEach((p) => put(p, p.d));
+        B.forEach((p) => put(p, p.d, e));
+      } else if (trans.zoomIn) {
+        // Zooming in: the old view grows / slides away and darkens; the new
+        // pieces come from where they were in the old view, on top.
+        A.forEach((p) => put(p, lerpRect(p.d, placeIn(B, p.s), e)));
+        dim(e);
+        B.forEach((p) => put(p, lerpRect(placeIn(A, p.s), p.d, e)));
+      } else {
+        // Zooming out: the new view shrinks into place and lightens; the old
+        // pieces go to where they are in the new view, on top.
+        B.forEach((p) => put(p, lerpRect(placeIn(A, p.s), p.d, e)));
+        dim(1 - e);
+        A.forEach((p) => put(p, lerpRect(p.d, placeIn(B, p.s), e)));
+      }
+      ctx.globalAlpha = 1;
+      if (t >= 1) { endTransition(); return; }
+      trans.raf = requestAnimationFrame(frame);
+    };
+    frame();
   }
 
   // ---- Popup overlay: live copy of Window 3 in the top-right corner while ----
@@ -1341,6 +1479,8 @@
     if (pb) { pb.classList.toggle('tsz-on', regions.playBoth === true); pb.disabled = regions.autoPlay === false; }
     const pk = bar.querySelector('[data-act="pausekeep"]');
     if (pk) { pk.classList.toggle('tsz-on', regions.pauseKeep === true); pk.disabled = regions.autoPlay === false; }
+    const tb = bar.querySelector('[data-act="transition"]');
+    if (tb) { const t = 'Transition: ' + TRANSITIONS[transitionMode()]; if (tb.textContent !== t) tb.textContent = t; }
     const ps = bar.querySelector('[data-act="playspeed"]');
     if (ps) {
       const t = 'Speed: ' + speed().label;
@@ -1442,6 +1582,7 @@
       <button data-act="autoplay">Auto play</button>
       <button data-act="playboth" title="Auto play: when both clips are playing, show 1 + 2 side by side instead of the full stream">1+2 when both play</button>
       <button data-act="pausekeep" title="Auto play: when both clips are paused, stay on the current view instead of going to the full stream">Keep zoom on pause</button>
+      <button data-act="transition" title="How the picture moves when the view changes: Zoom (glides in and out), Fade (cross-fade) or Off (instant cut)">Transition: Zoom</button>
       <button data-act="playspeed" title="Auto play: how quickly it switches. Quick suits fast back-and-forth; Steady ignores short blips">Speed: Normal</button>
       <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
       <button data-act="auto13">Auto 1→3 <span class="tsz-dot"></span></button>
@@ -1499,6 +1640,12 @@
         saveRegions();
         updateButtons();
       }
+      else if (b.dataset.act === 'transition') {
+        const i = TRANSITION_ORDER.indexOf(transitionMode());
+        regions.transition = TRANSITION_ORDER[(i + 1) % TRANSITION_ORDER.length];
+        saveRegions();
+        updateButtons();
+      }
       else if (b.dataset.act === 'playspeed') {
         const i = SPEED_ORDER.indexOf(regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal');
         regions.playSpeed = SPEED_ORDER[(i + 1) % SPEED_ORDER.length];
@@ -1534,7 +1681,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pauseKeep: regions.pauseKeep, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
@@ -1767,6 +1914,7 @@
   }
 
   function detach() {
+    endTransition(); lastView = 0; lastPieces = null;
     host?.removeEventListener('mousemove', revealBar);
     host?.classList.remove('tsz-show');
     if (video) { video.style.transform = ''; video.style.clipPath = ''; }
