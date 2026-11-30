@@ -455,6 +455,10 @@
   // Tested against screenshots of all three popup sizes + two without.
   // Defaults for the built-in layout; setFrameBoxes() moves them with Window 2's frame.
   let BAR_X0 = 0.655, BAR_X1 = 0.995, BAR_Y0 = 0.195, BAR_Y1 = 0.23; // avoids frame border, VIDEO/WINNER tags
+  // Thin strip right inside Window 2's top edge. A popup covers it too; a clip
+  // that's a little taller than widescreen reaches into the strip above but
+  // not up to here.
+  let TOP_Y0 = 0.165, TOP_Y1 = 0.181;
   let EDGE_X0 = 0.57, EDGE_X1 = 0.665, EDGE_Y0 = 0.065, EDGE_Y1 = 0.15;
   const DARK_LUMA = 30, DARK_ROWS = 0.9;
   const POPUP_WITH_GIFT_LINE_H = 0.455;  // popup ends ~0.411; gifter line below it ends ~0.445
@@ -529,6 +533,12 @@
   function detectW3() {
     if (!video?.videoWidth) return null;
     const { L, W, H } = grab(BAR_X0, BAR_Y0, BAR_X1, BAR_Y1, 800, 40);
+    const T = grab(BAR_X0, TOP_Y0, BAR_X1, TOP_Y1, W, 12);   // same columns, thin strip at the top edge
+    const topCovered = (x) => {
+      let dark = 0;
+      for (let y = 0; y < T.H; y++) if (T.L[y * T.W + x] < DARK_LUMA) dark++;
+      return dark / T.H < DARK_ROWS;
+    };
     const toX = (i) => BAR_X0 + (i / W) * (BAR_X1 - BAR_X0);
     // A vertical video in Window 2 fills the strip's middle with picture: only
     // the black bars down its sides can tell us whether a popup covers them.
@@ -548,7 +558,7 @@
       n++;
       let dark = 0;
       for (let y = 0; y < H; y++) if (L[y * W + x] < DARK_LUMA) dark++;
-      if (dark / H < DARK_ROWS) covered.push(x);
+      if (dark / H < DARK_ROWS && topCovered(x)) covered.push(x);
     }
     if (n < 0.1 * W) return { found: false, frac: 0, paused: true };   // too little bar left to check
     const frac = covered.length / n;
@@ -809,6 +819,7 @@
   }
   function setFrameBoxes(f2) {
     BAR_X0 = f2.x0 + 0.004; BAR_X1 = f2.x1 - 0.005; BAR_Y0 = f2.top + 0.036; BAR_Y1 = f2.top + 0.071;
+    TOP_Y0 = f2.top + 0.006; TOP_Y1 = f2.top + 0.022;
     EDGE_X0 = f2.x0 - 0.081; EDGE_X1 = f2.x0 + 0.014; EDGE_Y0 = f2.top - 0.094; EDGE_Y1 = f2.top - 0.009;
   }
   const sameFrames = (p, q) => !!(p && q) && p.every((f, i) =>
