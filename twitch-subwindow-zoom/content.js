@@ -282,7 +282,9 @@
     if (!streamerCanvas) return;
     cancelAnimationFrame(streamerRaf);
     const r = regions.streamer;
-    const show = !!(active && r && regions.streamerOn !== false && video.videoWidth);
+    // Only while the contest layout is up: in other scenes (e.g. his live camera
+    // view) the streamer isn't in that corner.
+    const show = !!(active && r && regions.streamerOn !== false && layoutOK && video.videoWidth);
     streamerCanvas.hidden = !show;
     if (!show) return;
 
@@ -619,6 +621,8 @@
       for (const n of [1, 2]) Object.assign(motion[n], { prev: null, hits: 0, misses: 0, moving: false });
       if (active && viewIsAuto) { active = 0; autoSwitched = null; viewIsAuto = false; }
       applyZoom();
+    } else if (!was && layoutOK) {
+      applyZoom(); // layout back: bring the streamer / names overlays back
     }
   }
 
