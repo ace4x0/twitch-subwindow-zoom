@@ -528,19 +528,25 @@
 
   function detectW3() {
     if (!video?.videoWidth) return null;
-    // A vertical video in Window 2 has no black bar above it to check, so
-    // don't guess (a false popup would switch views).
-    if (autoLayout?.shape2?.mode === 'pillar') return { found: false, frac: 0, paused: true };
     const { L, W, H } = grab(BAR_X0, BAR_Y0, BAR_X1, BAR_Y1, 800, 40);
+    const toX = (i) => BAR_X0 + (i / W) * (BAR_X1 - BAR_X0);
+    // A vertical video in Window 2 fills the strip's middle with picture: only
+    // the black bars down its sides can tell us whether a popup covers them.
+    // (A small popup sitting entirely over the picture can't be seen then.)
+    const sh = autoLayout?.shape2?.mode === 'pillar' ? autoLayout.shape2 : null;
+    const usable = (i) => !sh || toX(i + 1) < sh.x0 - 0.004 || toX(i) > sh.x1 + 0.004;
     const covered = [];
+    let n = 0;
     for (let x = 0; x < W; x++) {
+      if (!usable(x)) continue;
+      n++;
       let dark = 0;
       for (let y = 0; y < H; y++) if (L[y * W + x] < DARK_LUMA) dark++;
       if (dark / H < DARK_ROWS) covered.push(x);
     }
-    const frac = covered.length / W;
+    if (n < 0.1 * W) return { found: false, frac: 0, paused: true };   // too little bar left to check
+    const frac = covered.length / n;
     if (frac < 0.03) return { found: false, frac };
-    const toX = (i) => BAR_X0 + (i / W) * (BAR_X1 - BAR_X0);
     const r3 = regions[3] || { x: 0.597, w: 0.399 };
     if (frac > 0.98) return { found: true, frac, left: r3.x, right: r3.x + r3.w };
     const a = toX(covered[0]), b = toX(covered[covered.length - 1] + 1);
@@ -975,7 +981,7 @@
     }
     w3Status = d.found
       ? `Window 3 ${w3Seen ? 'detected' : 'appearing'}: x ${d.left.toFixed(3)} to ${d.right.toFixed(3)}`
-      : d.paused ? 'Popup check paused: Window 2 is showing a vertical video'
+      : d.paused ? 'Popup check paused: Window 2 is showing a vertical video that fills it'
       : `Window 3 not detected (${Math.round(d.frac * 100)}% of window 2's top bar covered)`;
 
     // Full stream: with Auto play on it has its own setting (default on), else the normal one.
