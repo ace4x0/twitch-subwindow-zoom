@@ -35,6 +35,9 @@ On the full stream, hovering over Window 1 or Window 2 shows a **⛶ Fullscreen*
 button in its bottom-right corner, and hovering over the gap between them shows
 a **1 + 2** button. Shift-click either to zoom without going fullscreen.
 
+While zoomed into a window, click anywhere on it to go back to the full stream
+(or to 1 + 2, if that's where you zoomed in from).
+
 | Control | Action |
 |---|---|
 | **Window 1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = top-right video. Shift-click = zoom without fullscreen. Click again to toggle off. |

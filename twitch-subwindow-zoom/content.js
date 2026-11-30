@@ -773,15 +773,18 @@
       setView(hit + 1);
       fromBoth = true;
       updateHints(null); revealBar(); // show the "click to go back" hint straight away
-    } else if (fromBoth && (active === 1 || active === 2 || active === 3)) {
+    } else if (active === 1 || active === 2 || active === 3) {
+      // Zoomed into a window: click goes back to 1 + 2 if that's where you came
+      // from, otherwise to the full stream.
       e.stopPropagation(); e.preventDefault();
-      setView(BOTH);
+      const back = fromBoth ? BOTH : 0;
       fromBoth = false;
+      setView(back);
     }
   }
   // Twitch toggles fullscreen on double-click; don't let that fire in these views.
   function onPlayerDblClick(e) {
-    if (active === BOTH || fromBoth) { e.stopPropagation(); e.preventDefault(); }
+    if (active) { e.stopPropagation(); e.preventDefault(); }
   }
   function buildHover() {
     hoverBtns = {};
@@ -859,11 +862,11 @@
     }
     hintBox.classList.toggle('tsz-hint-on', !!box);
     if (box) Object.assign(hintBox.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
-    const back = fromBoth && (active === 1 || active === 2 || active === 3);
+    const back = active === 1 || active === 2 || active === 3;
     const inBothView = active === BOTH;
     hintPill.textContent = inBothView
       ? 'Click a window to zoom · click the black space for the full stream'
-      : 'Click anywhere to go back to 1 + 2';
+      : fromBoth ? 'Click anywhere to go back to 1 + 2' : 'Click anywhere to go back to the full stream';
     hintPill.classList.toggle('tsz-hint-on', back || inBothView);
     host.classList.toggle('tsz-cur-in', !!box);
     host.classList.toggle('tsz-cur-out', back);
