@@ -907,8 +907,10 @@
     const fr = findFrames();
     if (!fr) {
       // Not found as two letterboxed frames, but the known ones may still be
-      // there (e.g. a vertical video fills a frame's height).
-      const keep = !!autoLayout && autoLayout.frames.every(framePresent);
+      // there (e.g. a vertical video fills a frame's height). One of them still
+      // showing its black bars is enough: a clip can fill its frame completely
+      // (no bars at all) while a popup covers the other one's top.
+      const keep = !!autoLayout && autoLayout.frames.some(framePresent);
       if (keep) updateShapes();
       return keep;
     }
