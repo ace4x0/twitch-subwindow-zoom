@@ -60,6 +60,11 @@ While zoomed into a window, click anywhere on it to go back to the full stream
 
 Leaving fullscreen (Esc) returns to the normal view.
 
+The automatic features (Auto play, the popup switch, click/hover-to-zoom on the
+full stream) only run while the two-window contest layout is on screen. When the
+streamer switches to a normal scene they stand down and any automatic zoom goes
+back to the full stream; the toolbar buttons still work if you want them.
+
 Window 3 (the top-right popup) comes in several sizes; its box is detected
 automatically by finding where it covers the black bar along the top of
 Window 2's frame. If you pick a view yourself while the popup is up, the

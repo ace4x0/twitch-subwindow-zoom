@@ -31,6 +31,8 @@
   let bothCanvas = null, bothRaf = 0;
   const BOTH = 12;                   // "1 + 2" side-by-side view
   let guidesEl = null, showGuides = false;
+  let layoutOK = false, layoutHits = 0, layoutMisses = 0; // is the two-window contest layout on screen?
+  let viewIsAuto = false;            // current zoom was chosen by Auto play / auto-switch, not the user
   let playHold = null, lastPlayState = null, playStatus = ''; // Auto play: hold after manual view change
   let w3Dismissed = false;           // user changed view while the popup was up: don't auto-switch until it leaves
   let autoSwitched = null;           // view we auto-switched away from (0 = full stream, 1, 2); null = none
@@ -342,8 +344,45 @@
     return regions[n];
   }
 
+  // ---- Is the contest layout (two framed windows) actually on screen? ----
+  // Both contestant frames have solid black bars above and below the picture
+  // (the popup never covers the bottom ones). When the streamer switches to a
+  // normal scene those areas are full of picture, so nothing should auto-zoom.
+  // Tested on 7 contest screenshots (all 100% black) vs. a normal scene (3-57%).
+  const LAYOUT_BANDS = [[0.25, 0.60, 0.50, 0.655], [0.70, 0.60, 0.95, 0.655], [0.25, 0.19, 0.50, 0.23]];
+  function measureLayout() {
+    return LAYOUT_BANDS.every(([x0, y0, x1, y1]) => {
+      const { L } = grab(x0, y0, x1, y1, 120, 24);
+      let dark = 0;
+      for (const v of L) if (v < DARK_LUMA) dark++;
+      return dark / L.length >= 0.9;
+    });
+  }
+  function updateLayout() {
+    let ok;
+    try { ok = measureLayout(); } catch (e) { return; } // unreadable: leave as is
+    layoutHits = ok ? layoutHits + 1 : 0;
+    layoutMisses = ok ? 0 : layoutMisses + 1;
+    const was = layoutOK;
+    if (layoutHits >= 3) layoutOK = true;        // ~1.2 s
+    if (layoutMisses >= 3) layoutOK = false;     // ~1.2 s
+    if (was && !layoutOK) {
+      // Layout gone: drop popup state, and undo any zoom the auto modes made.
+      w3Seen = false; w3Box = null; w3Hits = 0; w3Misses = 0;
+      for (const n of [1, 2]) Object.assign(motion[n], { prev: null, hits: 0, misses: 0, moving: false });
+      if (active && viewIsAuto) { active = 0; autoSwitched = null; viewIsAuto = false; }
+      applyZoom();
+    }
+  }
+
   function autoCheck() {
-    if (!host || !regions) return;
+    if (!host || !regions || !video?.videoWidth) return;
+    updateLayout();
+    if (!layoutOK) {
+      w3Status = 'Contest layout not on screen, so nothing auto-zooms';
+      updateButtons();
+      return;
+    }
     const auto2 = regions.autoSwitch2 === true;   // Auto 2->3 (default on via settings migration)
     const auto1 = regions.autoSwitch1 === true;   // Auto 1->3 (default on via settings migration)
     const auto0 = regions.autoSwitch0 === true;   // Auto stream->3, default off
@@ -375,9 +414,9 @@
     const autoFull = autoPlayOn() ? regions.autoSwitchPlay !== false : auto0;
     const from0 = ((active === 0 && autoFull) || (active === BOTH && autoBoth)) && !cal && !showGuides; // not while drawing/checking boxes
     if (w3Seen && !w3Dismissed && ((active === 2 && auto2) || (active === 1 && auto1) || from0)) {
-      autoSwitched = active; active = 3; applyZoom();
+      autoSwitched = active; active = 3; viewIsAuto = true; applyZoom();
     } else if (active === 3 && autoSwitched !== null && !w3Seen) {
-      active = autoSwitched; autoSwitched = null; applyZoom();
+      active = autoSwitched; autoSwitched = null; viewIsAuto = true; applyZoom();
     } else if (boxChanged && (active === 3 || showGuides)) {
       applyZoom(); // popup changed size while we're showing it
     } else if (wasSeen !== w3Seen || boxChanged) {
@@ -434,6 +473,11 @@
   function autoPlayCheck() {
     if (!host || !regions || regions.autoPlay === false || !video?.videoWidth) return;
     if (!regions[1] || !regions[2]) return;
+    if (!layoutOK) {
+      playStatus = 'Contest layout not on screen, so Auto play is waiting';
+      updateButtons();
+      return;
+    }
     try { updateMotion(1); updateMotion(2); }
     catch (e) { playStatus = 'Cannot read video pixels on this page'; updateButtons(); return; }
     const m1 = motion[1].moving, m2 = motion[2].moving;
@@ -450,7 +494,7 @@
     }
     const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : 0;
     if (active === 3 && autoSwitched !== null) { autoSwitched = want; return; } // go there when the popup leaves
-    if (active !== want) { active = want; applyZoom(); }
+    if (active !== want) { active = want; viewIsAuto = true; applyZoom(); }
   }
 
   // ---- "1 + 2": Window 1 left, Window 2 right, each as big as fits ----
@@ -543,7 +587,7 @@
     if (cal) endCalibrate();
     active = (n === active) ? 0 : n;
     autoSwitched = null;
-    w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false;
+    w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false;
     applyZoom();
     if (active && fullscreen && !document.fullscreenElement) {
       // Use Twitch's own fullscreen button so its player layout resizes
@@ -745,7 +789,7 @@
         if (showGuides) active = 0; // outlines are drawn on the full stream
         applyZoom();
       }
-      else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; applyZoom(); }
+      else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
         regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
@@ -783,14 +827,14 @@
 
   // Like picking a view from the toolbar, but without the fullscreen request.
   function setView(n) {
-    active = n; autoSwitched = null;
+    active = n; autoSwitched = null; viewIsAuto = false;
     w3Dismissed = w3Seen; playHold = lastPlayState;
     applyZoom();
   }
 
   // Which of Window 1 / 2 (on the full stream) the mouse is over, as {n, rect} in host px.
   function fullStreamWindowAt(e) {
-    if (active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return null;
+    if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return null;
     const hr = host.getBoundingClientRect();
     const mx = e.clientX - hr.left, my = e.clientY - hr.top;
     for (const n of [1, 2]) {
@@ -871,7 +915,7 @@
   }
   function updateHover(e) {
     if (!hoverBtns) return;
-    if (active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return hideHover();
+    if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return hideHover();
     const hr = host.getBoundingClientRect();
     const mx = e.clientX - hr.left, my = e.clientY - hr.top;
     const a = hostRect(regions[1]), b = hostRect(regions[2]);
@@ -994,7 +1038,7 @@
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && weEnteredFs) {
       weEnteredFs = false;
-      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false;
+      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false;
     }
     applyZoom();
     // Layout keeps settling after the fullscreen switch; re-centre a few times.
@@ -1012,7 +1056,7 @@
       select(m[1] === '4' ? BOTH : Number(m[1]));
     } else if (e.code === 'Digit0') {
       e.preventDefault();
-      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false;
+      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false;
       applyZoom();
     }
   }, true);
