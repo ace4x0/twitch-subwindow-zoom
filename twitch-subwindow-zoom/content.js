@@ -1337,6 +1337,7 @@
   function endTransition() {
     if (!trans) return;
     cancelAnimationFrame(trans.raf);
+    clearTimeout(trans.timer);
     trans.canvas.remove();
     trans = null;
     host?.classList.remove('tsz-anim');
@@ -1351,6 +1352,9 @@
     host.classList.add('tsz-anim');
     trans = { canvas, fromP, toP, mode, t0: performance.now(), raf: 0,
               zoomIn: zoomOf(toP) >= zoomOf(fromP) * 0.999 };
+    // Safety net: if the browser stops animation frames (background or
+    // covered window), don't leave the transition canvas over the view.
+    trans.timer = setTimeout(() => { if (trans?.canvas === canvas) endTransition(); }, TRANS_MS[mode] + 250);
     const ctx = canvas.getContext('2d');
     const frame = () => {
       if (!trans || trans.canvas !== canvas || !video?.videoWidth) { endTransition(); return; }
