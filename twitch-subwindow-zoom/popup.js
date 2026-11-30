@@ -1,6 +1,6 @@
 // One switch per site. Off = that site looks and works as normal.
-// Only Twitch has a live switch; crump.gg VODs are planned (shown as "Coming later").
-const SITES = [['tw', 'enabled']];
+// One switch per site: Twitch, and crump.gg (MurderCrumpet's VOD archive).
+const SITES = [['tw', 'enabled'], ['cr', 'enabledCrump']];
 const show = (id, on) => {
   document.getElementById(id).checked = on;
   document.getElementById(id + '-state').textContent = on ? 'On' : 'Off';

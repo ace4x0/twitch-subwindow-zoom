@@ -1,8 +1,7 @@
 // Toolbar icon badge + update check.
 //
-// Badge: "OFF" while Twitch is switched off, otherwise "NEW" when a newer
-// release is on GitHub. (When crump.gg support is added, also
-// show which site is switched off here.)
+// Badge: "OFF" while switched off on both Twitch and crump.gg, otherwise
+// "NEW" when a newer release is on GitHub.
 //
 // Update check: about once a day, ask GitHub which release is the newest and
 // compare it with this copy's version. Only downloads that version number;
@@ -22,10 +21,10 @@ function newer(a, b) {
 }
 
 async function refresh() {
-  const g = await chrome.storage.local.get(['enabled', 'update']);
+  const g = await chrome.storage.local.get(['enabled', 'enabledCrump', 'update']);
   const mine = chrome.runtime.getManifest().version;
   const hasUpdate = g.update && newer(mine, g.update.version);
-  const text = g.enabled === false ? 'OFF' : hasUpdate ? 'NEW' : '';
+  const text = g.enabled === false && g.enabledCrump === false ? 'OFF' : hasUpdate ? 'NEW' : '';
   chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color: text === 'NEW' ? '#1f9d55' : '#777' });
 }
@@ -55,5 +54,5 @@ chrome.alarms.create('update-check', { periodInMinutes: 12 * 60 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'update-check') checkForUpdate(); });
 chrome.runtime.onMessage.addListener((m) => { if (m === 'check-update') checkForUpdate(60 * 1000); });
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area === 'local' && (ch.enabled || ch.update)) refresh();
+  if (area === 'local' && (ch.enabled || ch.enabledCrump || ch.update)) refresh();
 });

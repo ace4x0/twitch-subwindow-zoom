@@ -11,8 +11,10 @@ sharpest result.
 |---|---|---|
 | ![Window 1 zoomed, with the name, streamer and votes](docs/zoomed-window1.jpg) | ![Both windows side by side with names above](docs/Dual_screen.jpg) | ![Outlines of every area the extension reads](docs/show-boxes.jpg) |
 
+Also works on MurderCrumpet's VOD archive, [crump.gg/vods](https://crump.gg/vods).
+
 Works in Chrome, Edge, Brave and Opera (not Firefox). It only runs on
-twitch.tv, only stores its own settings, and sends nothing anywhere. About once a
+twitch.tv and crump.gg, only stores its own settings, and sends nothing anywhere. About once a
 day it asks GitHub for the newest version number, and if there's a newer release
 the toolbar icon shows **NEW** and its popup links to the download.
 

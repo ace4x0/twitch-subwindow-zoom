@@ -750,6 +750,9 @@
         f.bot = a + ((i + 1) / H) * (b - a);
       }
     }
+    // a frame touching the stream's edge: outside the picture reads as black too
+    f.x0 = Math.max(0, f.x0); f.x1 = Math.min(1, f.x1);
+    f.top = Math.max(0, f.top); f.bot = Math.min(1, f.bot);
   }
 
   // Everything placed relative to the frames (offsets measured on two layouts).
