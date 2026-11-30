@@ -102,6 +102,7 @@
     video.style.transform = '';
     video.style.clipPath = '';
     if (active && active !== BOTH && !regions[active]) active = 0;
+    if (active === 0 || active === BOTH) fromBoth = false; // click-back only applies to a window zoomed from 1 + 2
     host.classList.toggle('tsz-zoomed', !!active);
     host.classList.toggle('tsz-compact', host.clientWidth < 1500);
     updateButtons();
@@ -464,6 +465,7 @@
       const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
       return { x, y: (CH - h) / 2, w, h };
     });
+    bothDst = dst;
     const ctx = bothCanvas.getContext('2d');
     const draw = () => {
       ctx.fillStyle = '#000';
@@ -509,7 +511,7 @@
     if (cal) endCalibrate();
     active = (n === active) ? 0 : n;
     autoSwitched = null;
-    w3Dismissed = w3Seen; playHold = lastPlayState;
+    w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false;
     applyZoom();
     if (active && fullscreen && !document.fullscreenElement) {
       // Use Twitch's own fullscreen button so its player layout resizes
@@ -711,7 +713,7 @@
         if (showGuides) active = 0; // outlines are drawn on the full stream
         applyZoom();
       }
-      else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; applyZoom(); }
+      else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
         regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
@@ -744,6 +746,41 @@
   // We don't cover the video with anything clickable; instead we watch where
   // the mouse is and only show (and make clickable) the matching button.
   let hoverBtns = null;
+  let bothDst = [];      // where windows 1 and 2 are drawn in 1 + 2 mode (canvas px)
+  let fromBoth = false;  // zoomed into 1/2 by clicking it in 1 + 2: a click goes back
+
+  // Like picking a view from the toolbar, but without the fullscreen request.
+  function setView(n) {
+    active = n; autoSwitched = null;
+    w3Dismissed = w3Seen; playHold = lastPlayState;
+    applyZoom();
+  }
+
+  // In 1 + 2: click a window to zoom it. Zoomed from 1 + 2: click to go back.
+  // Runs in the capture phase so Twitch doesn't also treat the click as pause.
+  function onPlayerClick(e) {
+    if (!host || cal) return;
+    if (e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"]')) return;
+    if (active === BOTH && bothCanvas) {
+      const cr = bothCanvas.getBoundingClientRect();
+      const sx = cr.width / bothCanvas.width; // canvas px -> css px
+      const hit = bothDst.findIndex((d) =>
+        e.clientX >= cr.left + d.x * sx && e.clientX <= cr.left + (d.x + d.w) * sx &&
+        e.clientY >= cr.top + d.y * sx && e.clientY <= cr.top + (d.y + d.h) * sx);
+      if (hit < 0) return;
+      e.stopPropagation(); e.preventDefault();
+      setView(hit + 1);
+      fromBoth = true;
+    } else if (fromBoth && (active === 1 || active === 2 || active === 3)) {
+      e.stopPropagation(); e.preventDefault();
+      setView(BOTH);
+      fromBoth = false;
+    }
+  }
+  // Twitch toggles fullscreen on double-click; don't let that fire in these views.
+  function onPlayerDblClick(e) {
+    if (active === BOTH || fromBoth) { e.stopPropagation(); e.preventDefault(); }
+  }
   function buildHover() {
     hoverBtns = {};
     for (const [k, label, title] of [
@@ -764,6 +801,8 @@
       hoverBtns[k] = b;
     }
     host.addEventListener('mouseleave', hideHover);
+    host.addEventListener('click', onPlayerClick, true);
+    host.addEventListener('dblclick', onPlayerDblClick, true);
   }
   function hideHover() {
     if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.classList.remove('tsz-hover-on'));
@@ -819,6 +858,8 @@
     if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.remove());
     hoverBtns = null;
     host?.removeEventListener('mouseleave', hideHover);
+    host?.removeEventListener('click', onPlayerClick, true);
+    host?.removeEventListener('dblclick', onPlayerDblClick, true);
     cancelAnimationFrame(bothRaf);
     bothCanvas?.remove();
     bothCanvas = null;
@@ -856,7 +897,7 @@
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && weEnteredFs) {
       weEnteredFs = false;
-      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState;
+      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false;
     }
     applyZoom();
     // Layout keeps settling after the fullscreen switch; re-centre a few times.
@@ -874,7 +915,7 @@
       select(m[1] === '4' ? BOTH : Number(m[1]));
     } else if (e.code === 'Digit0') {
       e.preventDefault();
-      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState;
+      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false;
       applyZoom();
     }
   }, true);

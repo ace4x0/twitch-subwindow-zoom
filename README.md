@@ -38,7 +38,7 @@ a **1 + 2** button. Shift-click either to zoom without going fullscreen.
 | Control | Action |
 |---|---|
 | **Window 1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = top-right video. Shift-click = zoom without fullscreen. Click again to toggle off. |
-| **1 + 2** (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Vote numbers / streamer / popup overlays still show. |
+| **1 + 2** (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Vote numbers / streamer / popup overlays still show. Click either window to zoom it; click again to go back to 1 + 2. |
 | **Full stream** (Alt+0) | Back to normal view |
 | **Set 1 / 2 / 3** | Drag a box over the video to define that window's area (saved per channel) |
 | **Votes** | Toggle a live copy of the two vote numbers at the bottom (above Twitch's scrub bar) while zoomed. On by default. |
