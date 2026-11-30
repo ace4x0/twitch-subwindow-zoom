@@ -1595,9 +1595,31 @@
     detach();
     return false;
   }
-  tick();
-  timers.push(setInterval(() => alive() && tick(), 1000));
-  timers.push(setInterval(() => alive() && autoCheck(), 400));
-  timers.push(setInterval(() => alive() && autoPlayCheck(), 400));
-  timers.push(setInterval(() => alive() && voteCheck(), 300));
+
+  // On/off switch in the toolbar popup (the extension's icon). Off = put the
+  // player back exactly as Twitch had it and do nothing until switched on.
+  let enabled = true;
+  function setEnabled(on) {
+    if (on === enabled) return;
+    enabled = on;
+    if (on) { tick(); return; }
+    dbgOn = false; renderDebug();
+    active = 0; autoSwitched = null; viewIsAuto = false; fromBoth = false;
+    w3Seen = false; w3Box = null; w3Hits = 0; w3Misses = 0;
+    layoutOK = false; layoutHits = 0; layoutMisses = 0;
+    if (document.fullscreenElement && weEnteredFs) document.exitFullscreen().catch(() => {});
+    detach();
+  }
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local' && ch.enabled && alive()) setEnabled(ch.enabled.newValue !== false);
+  });
+  const on = () => alive() && enabled;
+  chrome.storage.local.get('enabled').then((g) => {
+    enabled = g.enabled !== false;
+    if (enabled) tick();
+  });
+  timers.push(setInterval(() => on() && tick(), 1000));
+  timers.push(setInterval(() => on() && autoCheck(), 400));
+  timers.push(setInterval(() => on() && autoPlayCheck(), 400));
+  timers.push(setInterval(() => on() && voteCheck(), 300));
 })();

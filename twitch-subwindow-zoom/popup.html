@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 250px; font: 13px/1.4 system-ui, sans-serif; background: #18181b; color: #efeff1; }
+  .wrap { padding: 14px 16px; }
+  h1 { font-size: 14px; margin: 0 0 12px; }
+  label { display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 600; }
+  input { position: absolute; opacity: 0; }
+  .sw { width: 40px; height: 22px; border-radius: 11px; background: #53535f; position: relative; transition: background .15s; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  input:checked + .sw { background: #9147ff; }
+  input:checked + .sw::after { left: 21px; }
+  input:focus-visible + .sw { outline: 2px solid #bf94ff; outline-offset: 2px; }
+  p { margin: 10px 0 0; color: #adadb8; font-size: 12px; }
+  .ver { margin-top: 12px; color: #6b6b75; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Twitch Sub-Window Zoom</h1>
+  <label><span id="lbl">On</span><input type="checkbox" id="on"><span class="sw"></span></label>
+  <p id="note"></p>
+  <div class="ver" id="ver"></div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

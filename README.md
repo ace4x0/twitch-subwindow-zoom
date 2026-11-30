@@ -65,6 +65,8 @@ While zoomed into a window, click anywhere on it to go back to the full stream
 
 Leaving fullscreen (Esc) returns to the normal view.
 
+**Turning it off:** click the extension's icon in the browser toolbar (pin it from the puzzle-piece menu) and flip the switch. Twitch goes straight back to normal on every open tab, and the icon shows **OFF**. Your settings are kept for when you switch it back on.
+
 **Alt+D** shows a small debug panel with what the automatic features see (layout found, how much each window is changing, playing/frozen, popup, vote reading). Handy for screenshots when something behaves oddly.
 
 The automatic features (Auto play, the popup switch, click/hover-to-zoom on the
