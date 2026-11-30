@@ -830,7 +830,10 @@
     // Window 2's top black bar is hidden while a popup covers it; its bottom one is still there.
     const topDark = dark(mx0, f.top + 0.005, mx1, f.top + 0.03) || (i === 1 && (w3Seen || w3Hits > 0));
     const tb = topDark && botDark;
-    const lr = dark(f.x0 + 0.003, f.top + 0.05, f.x0 + 0.02, f.bot - 0.05) && dark(f.x1 - 0.02, f.top + 0.05, f.x1 - 0.003, f.bot - 0.05);
+    // side bars (vertical / square video); for Window 2 only their lower half,
+    // since a popup covers its top part
+    const ly0 = i === 1 ? (f.top + f.bot) / 2 : f.top + 0.05;
+    const lr = dark(f.x0 + 0.003, ly0, f.x0 + 0.02, f.bot - 0.05) && dark(f.x1 - 0.02, ly0, f.x1 - 0.003, f.bot - 0.05);
     return tb || lr;
   }
 
