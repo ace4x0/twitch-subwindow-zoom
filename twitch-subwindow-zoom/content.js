@@ -348,15 +348,26 @@
   // Zoomed into Window 1 / 2: that contestant's name, top-left.
   function drawNameOverlay() {
     if (!nameCanvas) return;
+    if (host) clearSiteBanner();
     const c = (active === 1 || active === 2) && nameCache[active];
     const show = !!(c && c.fresh && regions.namesOn !== false && layoutOK);
     nameCanvas.hidden = !show;
     if (!show) return;
     const pr = visibleBox(), hr = host.getBoundingClientRect();
     const h = Math.max(24, pr.height * 0.07), w = h * c.width / c.height;
+    // Where the zoomed picture actually is (it's fitted inside the player, so
+    // a tall player has black bars above / below it).
+    const r = regionFor(active), aspect = (r.w * video.videoWidth) / (r.h * video.videoHeight);
+    const dh = Math.min(pr.height, pr.width / aspect), dw = dh * aspect;
+    const picLeft = pr.left - hr.left + (pr.width - dw) / 2, picTop = pr.top - hr.top + (pr.height - dh) / 2;
+    // In the black bar just above the picture when there's room, else just
+    // inside its top-left corner; never under a site banner (crump.gg).
+    const minTop = (parseFloat(host.style.getPropertyValue('--tsz-top')) || 0) + 8;
+    let top = picTop - h - 8;
+    if (top < minTop) top = Math.max(picTop + 12, minTop);
     Object.assign(nameCanvas.style, {
       width: w + 'px', height: h + 'px',
-      left: pr.left - hr.left + 12 + 'px', top: pr.top - hr.top + 12 + 'px',
+      left: Math.max(pr.left - hr.left + 12, picLeft + 12) + 'px', top: top + 'px',
     });
     const dpr = window.devicePixelRatio || 1;
     nameCanvas.width = Math.round(w * dpr); nameCanvas.height = Math.round(h * dpr);
