@@ -131,6 +131,7 @@
     } else if (from !== to) {
       endTransition();
     }
+    if (from !== to && (to === 1 || to === 2)) nameFlash(to);
     lastView = to;
     lastPieces = toP;
   }
@@ -148,6 +149,7 @@
     updateMeter();
     updateStreamer();
     updatePopup();
+    updatePip();
     updateGuides();
     updateBoth();
     drawNameOverlay();
@@ -240,7 +242,8 @@
   }
   function voteCheck() {
     if (!host || !regions || !meterText || !video?.videoWidth) return;
-    if (!active || regions.meterOn === false || !R('num1') || !R('num2') || !window.TSZVoteReader) return;
+    const meterWanted = active && regions.meterOn !== false;
+    if ((!meterWanted && !layoutOK) || !R('num1') || !R('num2') || !window.TSZVoteReader) return;
     const vw = video.videoWidth, vh = video.videoHeight;
     const res = {};
     try {
@@ -253,6 +256,7 @@
     if (res.L.ok && res.R.ok) {
       voteGood = { L: res.L.text, R: res.R.text, t: Date.now() };
       voteStatus = `Reading votes: ${res.L.text} - ${res.R.text}`;
+      if (layoutOK) recordVotes(res.L.text, res.R.text);
     } else {
       voteStatus = 'Not sure of the numbers right now, showing the picture';
     }
@@ -1407,7 +1411,7 @@
     const r = w3Box;
     const show = !!(regions.popupOn !== false && w3Seen && r && active && active !== 3 && video.videoWidth);
     popupCanvas.hidden = !show;
-    if (!show) return;
+    if (!show) { updatePip(); return; }
 
     const vw = video.videoWidth, vh = video.videoHeight;
     const src = w3Pieces(r).map((p) => toSrc(p, vw, vh));
@@ -1430,6 +1434,7 @@
       popupRaf = requestAnimationFrame(draw);
     };
     draw();
+    updatePip();   // the mini view sits under the popup copy
   }
 
   async function select(n, { fullscreen = true } = {}) {
@@ -1487,29 +1492,35 @@
         (regions.pauseKeep === true ? 'stays put when neither is. ' : 'full stream when neither is. ') +
         'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off'));
     }
-    const pb = bar.querySelector('[data-act="playboth"]');
-    if (pb) { pb.classList.toggle('tsz-on', regions.playBoth === true); pb.disabled = regions.autoPlay === false; }
-    const pk = bar.querySelector('[data-act="pausekeep"]');
-    if (pk) { pk.classList.toggle('tsz-on', regions.pauseKeep === true); pk.disabled = regions.autoPlay === false; }
-    const tb = bar.querySelector('[data-act="transition"]');
-    if (tb) { const t = 'Transition: ' + TRANSITIONS[transitionMode()]; if (tb.textContent !== t) tb.textContent = t; }
-    const ps = bar.querySelector('[data-act="playspeed"]');
-    if (ps) {
-      const t = 'Speed: ' + speed().label;
-      if (ps.textContent !== t) ps.textContent = t;
-      ps.disabled = regions.autoPlay === false;
-    }
-    bar.querySelector('[data-act="auto123"]')?.classList.toggle('tsz-on', regions.autoSwitch1 === true && regions.autoSwitch2 === true);
-    bar.querySelector('[data-act="guides"]')?.classList.toggle('tsz-on', showGuides);
+    const apOff = regions.autoPlay === false;
+    const sw = (act, on, dis = false) => {
+      const b = bar.querySelector(`[data-act="${act}"]:not([data-v])`);
+      if (b) { b.classList.toggle('tsz-on', !!on); b.disabled = dis; }
+    };
+    sw('playboth', regions.playBoth === true, apOff);
+    sw('pausekeep', regions.pauseKeep === true, apOff);
+    sw('pip', regions.pipOn !== false);
+    sw('flash', regions.flashOn !== false);
+    sw('score', scoreOpen);
+    sw('menu', host?.classList.contains('tsz-menu-open'));
+    sw('guides', showGuides);
+    const curSpeed = regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal';
+    bar.querySelectorAll('[data-act="playspeed"][data-v]').forEach((b) => {
+      b.classList.toggle('tsz-on', b.dataset.v === curSpeed);
+      b.disabled = apOff;
+    });
+    bar.querySelectorAll('[data-act="transition"][data-v]').forEach((b) => b.classList.toggle('tsz-on', b.dataset.v === transitionMode()));
+    bar.querySelector('.tsz-mh .tsz-dot')?.classList.toggle('tsz-dot-seen', w3Seen);
+    const fullOn = autoPlayOn() ? regions.autoSwitchPlay !== false : regions.autoSwitch0 === true;
     [['auto3', 'zoomed on Window 2', regions.autoSwitch2 === true],
      ['auto13', 'zoomed on Window 1', regions.autoSwitch1 === true],
-     ['auto03', inBoth() ? 'in 1 + 2 mode' : autoPlayOn() ? 'on the full stream with Auto play on' : 'watching the full stream', autoStreamShown()]]
+     ['w3full', autoPlayOn() ? 'on the full stream (Auto play on)' : 'on the full stream', fullOn],
+     ['w3both', 'in 1 + 2', regions.autoSwitchBoth !== false]]
       .forEach(([act, from, on]) => {
         const btn = bar.querySelector(`[data-act="${act}"]`);
         if (!btn) return;
         btn.classList.toggle('tsz-on', on);
-        btn.querySelector('.tsz-dot').classList.toggle('tsz-dot-seen', on && w3Seen);
-        setTitle(btn, `When ${from}, switch to Window 3 when it appears (and back when it leaves). ` +
+        setTitle(btn, `When ${from}, switch to Window 3 when a popup appears (and back when it leaves). ` +
           (!on ? 'Off' : w3Error || w3Status || 'Checking...'));
       });
   }
@@ -1578,40 +1589,277 @@
 
   const AUTO_KEYS = { auto03: 'autoSwitch0', auto13: 'autoSwitch1', auto3: 'autoSwitch2' };
 
+  // ---- Toolbar icons (line drawings, coloured by the button text colour) ----
+  const svg = (inner) => `<svg class="tsz-ic" viewBox="0 0 20 16" aria-hidden="true">${inner}</svg>`;
+  const gearPath = (() => {
+    let d = '';
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4, c = Math.cos(a), s_ = Math.sin(a);
+      d += `M${(10 + 4.3 * c).toFixed(2)} ${(8 + 4.3 * s_).toFixed(2)}L${(10 + 6.4 * c).toFixed(2)} ${(8 + 6.4 * s_).toFixed(2)}`;
+    }
+    return d;
+  })();
+  const ICONS = {
+    win: (n) => svg(`<rect x="1.5" y="1.5" width="17" height="13" rx="2.5"/><text x="10" y="12" text-anchor="middle">${n}</text>`),
+    both: svg('<rect x="1" y="3" width="8" height="10" rx="1.5"/><rect x="11" y="3" width="8" height="10" rx="1.5"/>'),
+    full: svg('<rect x="1.5" y="1.5" width="17" height="13" rx="2.5"/><rect class="f" x="4" y="5" width="5" height="4" rx=".8"/><rect class="f" x="11" y="5" width="5" height="4" rx=".8"/>'),
+    auto: svg('<circle cx="10" cy="8" r="6.5"/><path class="f" d="M8.4 5.1L13 8l-4.6 2.9z"/>'),
+    trophy: svg('<path d="M6 2h8v4.5a4 4 0 0 1-8 0z"/><path d="M6 3.5H3.5c0 2 1 3.2 2.8 3.4M14 3.5h2.5c0 2-1 3.2-2.8 3.4M10 10.5v2.5M7 14.5h6"/>'),
+    gear: svg(`<circle cx="10" cy="8" r="3.4"/><path d="${gearPath}"/>`),
+    votes: svg('<path d="M5 14V8M10 14V2.5M15 14V6" stroke-width="2.6"/>'),
+    tag: svg('<path d="M2.5 2.5h6.8l8.2 6.7-5.3 5.3-8.4-6.6z"/><circle cx="6.3" cy="5.6" r="1.1"/>'),
+    person: svg('<circle cx="10" cy="5" r="3"/><path d="M4 15c0-3.3 2.7-5.2 6-5.2s6 1.9 6 5.2"/>'),
+    popup: svg('<rect x="1.5" y="1.5" width="17" height="13" rx="2.5"/><rect class="f" x="11" y="3.5" width="5.5" height="4" rx=".8"/>'),
+    pip: svg('<rect x="1.5" y="1.5" width="17" height="13" rx="2.5"/><rect class="f" x="11" y="8.5" width="5.5" height="4" rx=".8"/>'),
+    spark: svg('<path d="M10 1.5l1.9 4.6 4.6 1.9-4.6 1.9L10 14.5l-1.9-4.6L3.5 8l4.6-1.9z"/>'),
+    pause: svg('<path d="M7.5 3.5v9M12.5 3.5v9" stroke-width="2.4"/>'),
+    speed: svg('<path d="M3 13a7 7 0 1 1 14 0"/><path d="M10 13l3.6-4.4" stroke-width="2"/>'),
+    zoom: svg('<rect x="6" y="5" width="8" height="6" rx="1"/><path d="M1.5 5V1.5H5M18.5 11v3.5H15M1.5 11v3.5H5M18.5 5V1.5H15"/>'),
+    help: svg('<circle cx="10" cy="8" r="6.5"/><text x="10" y="11.4" text-anchor="middle">?</text>'),
+    copy: svg('<rect x="6" y="4" width="10" height="11" rx="1.5"/><path d="M4 12V2.5A1 1 0 0 1 5 1.5h7"/>'),
+    keys: svg('<rect x="1.5" y="3" width="17" height="10" rx="2"/><path d="M5 6.5h1M9.5 6.5h1M14 6.5h1M6 10h8"/>'),
+  };
+
+  function closeMenu() {
+    if (!host?.classList.contains('tsz-menu-open')) return;
+    host.classList.remove('tsz-menu-open');
+    updateButtons();
+  }
+  document.addEventListener('pointerdown', (e) => {   // click anywhere else closes the menu
+    if (host?.classList.contains('tsz-menu-open') && bar && !bar.contains(e.target)) closeMenu();
+  }, true);
+
+  // ---- Mini view: the other window, small and live, while zoomed on 1 / 2 ----
+  let pipCanvas = null, pipRaf = 0, pipFor = 0;
+  function updatePip() {
+    if (!pipCanvas) return;
+    cancelAnimationFrame(pipRaf);
+    const other = active === 1 ? 2 : active === 2 ? 1 : 0;
+    const r = other && regionFor(other);
+    const show = !!(r && regions.pipOn !== false && layoutOK && video?.videoWidth && !cal && !showGuides);
+    pipCanvas.hidden = !show;
+    pipFor = show ? other : 0;
+    if (!show) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const src = toSrc(r, vw, vh);
+    const pr = visibleBox(), hr = host.getBoundingClientRect();
+    let w = pr.width * 0.2, h = (w * src.sh) / src.sw;
+    if (h > pr.height * 0.28) { h = pr.height * 0.28; w = (h * src.sw) / src.sh; }
+    const minTop = (parseFloat(host.style.getPropertyValue('--tsz-top')) || 0) + 8;
+    let top = Math.max(pr.top - hr.top + 12, minTop);
+    if (popupCanvas && !popupCanvas.hidden) top = Math.max(top, popupCanvas.offsetTop + popupCanvas.offsetHeight + 10);
+    Object.assign(pipCanvas.style, {
+      width: w + 'px', height: h + 'px', top: top + 'px',
+      left: pr.left - hr.left + pr.width - w - 12 + 'px',
+    });
+    pipCanvas.title = `Window ${other}: click to switch to it`;
+    const dpr = window.devicePixelRatio || 1;
+    pipCanvas.width = Math.round(w * dpr); pipCanvas.height = Math.round(h * dpr);
+    const ctx = pipCanvas.getContext('2d');
+    const draw = () => {
+      ctx.drawImage(video, src.sx, src.sy, src.sw, src.sh, 0, 0, pipCanvas.width, pipCanvas.height);
+      pipRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  // ---- Name flash: the contestant's name, big, when a new one is zoomed ----
+  let flashEl = null;
+  const flashedSig = {};
+  function nameFlash(n) {
+    if (!flashEl || regions.flashOn === false || !layoutOK) return;
+    const c = nameCache[n];
+    if (!c || !c.fresh || !c.sig || flashedSig[n] === c.sig) return;   // once per contestant
+    flashedSig[n] = c.sig;
+    const pr = visibleBox(), hr = host.getBoundingClientRect();
+    let h = Math.max(36, pr.height * 0.12), w = (h * c.width) / c.height;
+    if (w > pr.width * 0.8) { w = pr.width * 0.8; h = (w * c.height) / c.width; }
+    Object.assign(flashEl.style, {
+      width: w + 'px', height: h + 'px',
+      left: pr.left - hr.left + (pr.width - w) / 2 + 'px',
+      top: pr.top - hr.top + (pr.height - h) / 2 + 'px',
+    });
+    const dpr = window.devicePixelRatio || 1;
+    flashEl.width = Math.round(w * dpr); flashEl.height = Math.round(h * dpr);
+    flashEl.getContext('2d').drawImage(c, 0, 0, flashEl.width, flashEl.height);
+    flashEl.classList.remove('tsz-flash-go');
+    void flashEl.offsetWidth;   // restart the animation
+    flashEl.classList.add('tsz-flash-go');
+  }
+
+  // ---- Rounds: each matchup's names and final votes ----
+  // A round is a pair of names (copied pictures). The vote numbers are read
+  // all the time while the contest layout is up; a reading must repeat once
+  // before it counts, and a round's total only goes up (the numbers reset to
+  // 0 before the next pair's names appear). A new round ignores the previous
+  // round's final numbers while they're still on screen.
+  const rounds = [];
+  let curRound = null, curSigs = [null, null], voteCand = null;
+  let scoreEl = null, scoreOpen = false;
+  const copyCanvas = (c) => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
+  function recordVotes(Ltext, Rtext) {
+    const L = parseInt(String(Ltext).replace(/\D/g, ''), 10), Rv = parseInt(String(Rtext).replace(/\D/g, ''), 10);
+    if (!Number.isFinite(L) || !Number.isFinite(Rv)) return;
+    const c1 = nameCache[1], c2 = nameCache[2];
+    if (!c1?.fresh || !c2?.fresh || !c1.sig || !c2.sig) return;
+    const key = L + ':' + Rv;
+    if (!voteCand || voteCand.key !== key) { voteCand = { key }; return; }   // must read the same twice
+    const t = video.currentTime;
+    if (c1.sig !== curSigs[0] || c2.sig !== curSigs[1]) {
+      curSigs = [c1.sig, c2.sig];
+      const prev = curRound;
+      curRound = rounds.find((r) => sigDiff(r.sig1, c1.sig) <= 0.5 && sigDiff(r.sig2, c2.sig) <= 0.5) || null;
+      if (!curRound) {
+        curRound = { sig1: c1.sig, sig2: c2.sig, img1: copyCanvas(c1), img2: copyCanvas(c2), L: 0, R: 0, n: 0,
+                     t0: t, t1: t, carry: prev ? prev.L + ':' + prev.R : null };
+        rounds.push(curRound);
+        rounds.sort((a, b) => a.t0 - b.t0);
+      }
+    }
+    const r = curRound;
+    if (key === r.carry && r.n === 0) return;   // last round's numbers still showing
+    r.t0 = Math.min(r.t0, t); r.t1 = Math.max(r.t1, t);
+    if (L + Rv >= r.L + r.R) { r.L = L; r.R = Rv; r.n++; renderScore(); }
+  }
+  const shownRounds = () => rounds.filter((r) => r === curRound || (r.n > 0 && r.t1 - r.t0 >= 15));
+  function toggleScore() {
+    scoreOpen = !scoreOpen;
+    if (scoreEl) scoreEl.hidden = !scoreOpen;
+    renderScore();
+    updateButtons();
+  }
+  function renderScore() {
+    if (!scoreEl || !scoreOpen) return;
+    const body = scoreEl.querySelector('.tsz-score-body');
+    const list = shownRounds();
+    if (!list.length) {
+      body.innerHTML = '<div class="tsz-score-empty">Rounds show up here once the vote numbers are on screen.</div>';
+      return;
+    }
+    body.replaceChildren(...list.map((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'tsz-sr' + (r === curRound ? ' tsz-now' : '');
+      const win = r.L > r.R ? 1 : r.R > r.L ? 2 : 0;
+      const num = document.createElement('span'); num.className = 'tsz-sn'; num.textContent = i + 1;
+      const a = r.img1, b = r.img2;
+      a.className = 'tsz-sname' + (win === 1 ? ' tsz-win' : '');
+      b.className = 'tsz-sname' + (win === 2 ? ' tsz-win' : '');
+      const v = document.createElement('span'); v.className = 'tsz-sv';
+      v.innerHTML = `<b class="${win === 1 ? 'tsz-win' : ''}">${r.L}</b><i>vs</i><b class="${win === 2 ? 'tsz-win' : ''}">${r.R}</b>`;
+      row.append(num, a, v, b);
+      return row;
+    }));
+  }
+  // The rounds as one picture (to paste into Discord etc.).
+  function scorePicture() {
+    const list = shownRounds();
+    const W = 620, RH = 48, top = 44, H = top + list.length * RH + 12;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    x.fillStyle = '#18181b'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#fff'; x.font = '700 18px Inter, Arial, sans-serif'; x.fillText('Rounds', 16, 28);
+    list.forEach((r, i) => {
+      const y = top + i * RH, nh = 28, win = r.L > r.R ? 1 : r.R > r.L ? 2 : 0;
+      if (i % 2 === 0) { x.fillStyle = 'rgba(255,255,255,0.04)'; x.fillRect(0, y, W, RH); }
+      x.fillStyle = '#adadb8'; x.font = '600 14px Inter, Arial, sans-serif'; x.textAlign = 'left';
+      x.fillText(String(i + 1), 14, y + 29);
+      const w1 = Math.min(220, (nh * r.img1.width) / r.img1.height), w2 = Math.min(220, (nh * r.img2.width) / r.img2.height);
+      const x1 = 262 - w1, x2 = 358, yy = y + (RH - nh) / 2;
+      x.fillStyle = '#9147ff';
+      if (win === 1) x.fillRect(x1 - 4, yy - 4, w1 + 8, nh + 8);
+      if (win === 2) x.fillRect(x2 - 4, yy - 4, w2 + 8, nh + 8);
+      x.drawImage(r.img1, x1, yy, w1, nh);
+      x.drawImage(r.img2, x2, yy, w2, nh);
+      x.fillStyle = '#fff'; x.font = '700 18px Inter, Arial, sans-serif'; x.textAlign = 'center';
+      x.fillText(`${r.L}  –  ${r.R}`, 310, y + 30);
+    });
+    return c;
+  }
+  async function copyScore(btn) {
+    const c = scorePicture();
+    const say = (t) => { btn.dataset.msg = t; setTimeout(() => { delete btn.dataset.msg; }, 1800); };
+    try {
+      const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      say('Copied');
+    } catch (e) {   // no clipboard access: save the picture instead
+      const a = document.createElement('a');
+      a.href = c.toDataURL('image/png'); a.download = 'rounds.png'; a.click();
+      say('Saved');
+    }
+  }
+
+  // ---- First-time tips ----
+  let tipsEl = null, tipsState = 'unknown';
+  function showTips() {
+    if (!tipsEl) return;
+    tipsEl.hidden = false;
+    tipsState = 'shown';
+  }
+  function maybeShowTips() {
+    if (tipsState === 'unknown') {
+      tipsState = 'loading';
+      chrome.storage.local.get('tipsSeen').then((g) => { tipsState = g.tipsSeen ? 'seen' : 'todo'; }).catch(() => { tipsState = 'seen'; });
+      return;
+    }
+    if (tipsState === 'todo' && host && tipsEl && layoutOK && barWanted() && !cal) showTips();
+  }
+
   function buildBar() {
     bar = document.createElement('div');
     bar.className = 'tsz-bar';
+    const I = ICONS;
+    const row = (act, icon, label, title) =>
+      `<button class="tsz-row" data-act="${act}"${title ? ` title="${title}"` : ''}>${icon}<span>${label}</span><i class="tsz-sw"></i></button>`;
+    const seg = (act, icon, label, opts, title) =>
+      `<div class="tsz-segrow" title="${title}">${icon}<span>${label}</span><div class="tsz-seg">` +
+      opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}">${t}</button>`).join('') + '</div></div>';
     bar.innerHTML = `
-      <button data-win="1" title="Fullscreen window 1 (Alt+1). Shift-click: zoom without fullscreen">Window 1</button>
-      <button data-win="2" title="Fullscreen window 2 (Alt+2). Shift-click: zoom without fullscreen">Window 2</button>
-      <button data-win="3" title="Fullscreen window 3 (Alt+3). Shift-click: zoom without fullscreen">Window 3</button>
-      <button data-win="12" title="Window 1 and Window 2 side by side, as big as they fit (Alt+4). Shift-click: without fullscreen">1 + 2</button>
-      <button data-act="reset" title="Back to full stream (Alt+0)">Full stream</button>
-      <button data-act="meter" title="Show the two vote numbers at the bottom while zoomed">Votes</button>
-      <button data-act="streamer" title="Show the streamer bottom-left while zoomed">Streamer</button>
-      <button data-act="names" title="Show the contestant's name in Window 1 / 2 and 1 + 2 views">Names</button>
-      <button data-act="popup" title="While zoomed on Window 1 or 2, show the top-right popup (Window 3) in the top-right corner when it appears">Popup</button>
-      <button data-act="autoplay">Auto play</button>
-      <button data-act="playboth" title="Auto play: when both clips are playing, show 1 + 2 side by side instead of the full stream">1+2 when both play</button>
-      <button data-act="pausekeep" title="Auto play: when both clips are paused, stay on the current view instead of going to the full stream">Keep zoom on pause</button>
-      <button data-act="transition" title="How the picture moves when the view changes: Zoom (glides in and out), Fade (cross-fade) or Off (instant cut)">Transition: Zoom</button>
-      <button data-act="playspeed" title="Auto play: how quickly it switches. Quick suits fast back-and-forth; Steady ignores short blips">Speed: Normal</button>
-      <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
-      <button data-act="auto13">Auto 1→3 <span class="tsz-dot"></span></button>
-      <button data-act="auto123" title="Turn Auto 1→3 and Auto 2→3 on or off together">Both</button>
-      <button data-act="auto3">Auto 2→3 <span class="tsz-dot"></span></button>
+      <button data-win="1" title="Window 1, fullscreen (Alt+1). Shift-click: zoom without fullscreen">${I.win(1)}</button>
+      <button data-win="2" title="Window 2, fullscreen (Alt+2). Shift-click: zoom without fullscreen">${I.win(2)}</button>
+      <button data-win="3" title="Window 3: the popup (Alt+3). Shift-click: zoom without fullscreen">${I.win(3)}</button>
+      <button data-win="12" title="1 + 2: both windows side by side (Alt+4). Shift-click: without fullscreen">${I.both}</button>
+      <button data-act="reset" title="Full stream (Alt+0)">${I.full}</button>
       <span class="tsz-sep"></span>
-      <button data-set="1" title="Draw window 1's area">Set 1</button>
-      <button data-set="2" title="Draw window 2's area">Set 2</button>
-      <button data-set="3" title="Draw window 3's area">Set 3</button>
-      <button data-set="votes" title="Draw boxes around the left then right vote number">Set votes</button>
-      <button data-set="streamer" title="Draw a box around the streamer">Set streamer</button>
-      <button data-act="guides" title="Outline every saved area on the full stream so you can check they line up">Show boxes</button>
-      <button data-act="defaults" title="Restore default areas for this channel">Defaults</button>`;
+      <button data-act="autoplay">${I.auto}<span>Auto</span></button>
+      <span class="tsz-sep"></span>
+      <button data-act="score" title="Rounds: the final votes of each matchup">${I.trophy}</button>
+      <button data-act="menu" title="More options">${I.gear}</button>
+      <div class="tsz-menu">
+        <div class="tsz-mh">Show while zoomed</div>
+        ${row('meter', I.votes, 'Votes', 'The two vote numbers, bottom-right')}
+        ${row('names', I.tag, 'Names', "The contestant's name, top-left")}
+        ${row('streamer', I.person, 'Streamer', 'The streamer, bottom-left')}
+        ${row('popup', I.popup, 'Popup copy', 'A copy of the popup (Window 3) top-right when one appears')}
+        ${row('pip', I.pip, 'Other window', 'A small live view of the other window; click it to switch')}
+        ${row('flash', I.spark, 'Name flash', "Show the contestant's name big for a moment when a new one is zoomed")}
+        <div class="tsz-mh">Auto play</div>
+        ${row('playboth', I.both, '1 + 2 when both play', 'When both clips play, show them side by side instead of the full stream')}
+        ${row('pausekeep', I.pause, 'Keep zoom on pause', 'When both clips are paused, stay on the current view instead of the full stream')}
+        ${seg('playspeed', I.speed, 'Speed', [['quick', 'Quick'], ['normal', 'Normal'], ['steady', 'Steady']], 'How quickly Auto play switches. Quick: fast back-and-forth. Steady: ignores short blips')}
+        ${seg('transition', I.zoom, 'Transition', [['zoom', 'Zoom'], ['fade', 'Fade'], ['off', 'Off']], 'How the picture moves when the view changes')}
+        <div class="tsz-mh">Popups go to Window 3 <span class="tsz-dot"></span></div>
+        ${row('w3full', I.full, 'From full stream')}
+        ${row('auto13', I.win(1), 'From Window 1')}
+        ${row('auto3', I.win(2), 'From Window 2')}
+        ${row('w3both', I.both, 'From 1 + 2')}
+        <div class="tsz-mh">Areas</div>
+        <div class="tsz-grid">
+          <button data-set="1" title="Draw window 1's area">Set 1</button>
+          <button data-set="2" title="Draw window 2's area">Set 2</button>
+          <button data-set="3" title="Draw window 3's area">Set 3</button>
+          <button data-set="votes" title="Draw boxes around the left then right vote number">Set votes</button>
+          <button data-set="streamer" title="Draw a box around the streamer">Set streamer</button>
+          <button data-act="guides" title="Outline every saved area on the full stream so you can check they line up">Show boxes</button>
+          <button data-act="defaults" title="Restore default areas for this channel">Defaults</button>
+        </div>
+        <button class="tsz-row tsz-plain" data-act="tips">${I.help}<span>Show tips</span></button>
+      </div>`;
     swallow(bar);
     bar.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.set || b.dataset.act === 'guides' || b.dataset.act === 'defaults') closeMenu();
       if (b.dataset.win) select(Number(b.dataset.win), { fullscreen: !e.shiftKey });
       else if (b.dataset.set === 'votes') startCalibrate('num1', 'num2');
       else if (b.dataset.set === 'streamer') startCalibrate('streamer');
@@ -1642,6 +1890,19 @@
         saveRegions();
         updateButtons();
       }
+      else if (b.dataset.act === 'menu') { host.classList.toggle('tsz-menu-open'); updateButtons(); }
+      else if (b.dataset.act === 'score') toggleScore();
+      else if (b.dataset.act === 'tips') { closeMenu(); showTips(); }
+      else if (b.dataset.act === 'pip') { regions.pipOn = regions.pipOn === false; saveRegions(); applyZoom(); }
+      else if (b.dataset.act === 'flash') { regions.flashOn = regions.flashOn === false; saveRegions(); updateButtons(); }
+      else if (b.dataset.act === 'w3full') {
+        // With Auto play on, the full stream has its own remembered setting.
+        if (autoPlayOn()) regions.autoSwitchPlay = regions.autoSwitchPlay === false;
+        else regions.autoSwitch0 = regions.autoSwitch0 !== true;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'w3both') { regions.autoSwitchBoth = regions.autoSwitchBoth === false; saveRegions(); applyZoom(); }
       else if (b.dataset.act === 'playboth') {
         regions.playBoth = regions.playBoth !== true;
         saveRegions();
@@ -1654,13 +1915,13 @@
       }
       else if (b.dataset.act === 'transition') {
         const i = TRANSITION_ORDER.indexOf(transitionMode());
-        regions.transition = TRANSITION_ORDER[(i + 1) % TRANSITION_ORDER.length];
+        regions.transition = b.dataset.v || TRANSITION_ORDER[(i + 1) % TRANSITION_ORDER.length];
         saveRegions();
         updateButtons();
       }
       else if (b.dataset.act === 'playspeed') {
         const i = SPEED_ORDER.indexOf(regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal');
-        regions.playSpeed = SPEED_ORDER[(i + 1) % SPEED_ORDER.length];
+        regions.playSpeed = b.dataset.v || SPEED_ORDER[(i + 1) % SPEED_ORDER.length];
         saveRegions();
         updateButtons();
       }
@@ -1693,7 +1954,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pipOn: regions.pipOn, flashOn: regions.flashOn, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
@@ -1720,6 +1981,46 @@
     nameCanvas.className = 'tsz-name';
     nameCanvas.hidden = true;
     host.appendChild(nameCanvas);
+    pipCanvas = document.createElement('canvas');
+    pipCanvas.className = 'tsz-pip';
+    pipCanvas.hidden = true;
+    swallow(pipCanvas);
+    pipCanvas.addEventListener('click', () => { if (pipFor) setView(pipFor); });
+    host.appendChild(pipCanvas);
+    flashEl = document.createElement('canvas');
+    flashEl.className = 'tsz-flash';
+    host.appendChild(flashEl);
+    scoreEl = document.createElement('div');
+    scoreEl.className = 'tsz-score';
+    scoreEl.hidden = !scoreOpen;
+    scoreEl.innerHTML = `<div class="tsz-score-head">${ICONS.trophy}<span>Rounds</span>
+      <button data-act="copy" title="Copy the rounds as a picture (to paste into Discord etc.)">${ICONS.copy}</button>
+      <button data-act="close" title="Close">×</button></div><div class="tsz-score-body"></div>`;
+    swallow(scoreEl);
+    scoreEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b?.dataset.act === 'close') toggleScore();
+      else if (b?.dataset.act === 'copy') copyScore(b);
+    });
+    host.appendChild(scoreEl);
+    renderScore();
+    tipsEl = document.createElement('div');
+    tipsEl.className = 'tsz-tips';
+    tipsEl.hidden = true;
+    tipsEl.innerHTML = `<div class="tsz-tips-h">Sub-Window Zoom tips</div>
+      <div class="tsz-tip">${ICONS.win(1)}<span><b>Click a window</b> to zoom into it. Click again to go back.</span></div>
+      <div class="tsz-tip">${ICONS.auto}<span><b>Auto</b> zooms whichever clip is playing. Popups open in Window 3 by themselves.</span></div>
+      <div class="tsz-tip">${ICONS.trophy}<span><b>Rounds</b> lists each matchup's final votes; copy it as a picture.</span></div>
+      <div class="tsz-tip">${ICONS.gear}<span><b>More options:</b> what shows while zoomed, Auto play speed, transitions.</span></div>
+      <div class="tsz-tip">${ICONS.keys}<span><b>Keys:</b> Alt+1 / 2 / 3, Alt+4 for 1 + 2, Alt+0 for the full stream.</span></div>
+      <button class="tsz-tips-ok">Got it</button>`;
+    swallow(tipsEl);
+    tipsEl.querySelector('.tsz-tips-ok').addEventListener('click', () => {
+      tipsEl.hidden = true;
+      tipsState = 'seen';
+      chrome.storage.local.set({ tipsSeen: true });
+    });
+    host.appendChild(tipsEl);
     buildHover();
     guidesEl = document.createElement('div');
     guidesEl.className = 'tsz-guides';
@@ -1763,7 +2064,7 @@
   }
   function onPlayerClick(e) {
     if (!host || cal) return;
-    const ctl = e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"], .media-controls');
+    const ctl = e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, .tsz-pip, .tsz-score, .tsz-tips, button, [role="slider"], [data-a-target="player-controls"], .media-controls');
     // Twitch covers the whole paused player with an invisible "Play" button;
     // that's not a control to leave alone, it's the picture.
     if (ctl && !(ctl.tagName === 'BUTTON' && coversPlayer(ctl))) return;
@@ -1945,6 +2246,13 @@
     popupCanvas = null;
     nameCanvas?.remove();
     nameCanvas = null;
+    cancelAnimationFrame(pipRaf);
+    pipCanvas?.remove(); pipCanvas = null;
+    flashEl?.remove(); flashEl = null;
+    scoreEl?.remove(); scoreEl = null;
+    tipsEl?.remove(); tipsEl = null;
+    if (tipsState === 'shown') tipsState = 'todo';
+    host?.classList.remove('tsz-menu-open');
     if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.remove());
     hoverBtns = null;
     host?.removeEventListener('mouseleave', hideHover);
@@ -2055,6 +2363,7 @@
     if (enabled) tick();
   });
   timers.push(setInterval(() => on() && tick(), 1000));
+  timers.push(setInterval(() => on() && maybeShowTips(), 1500));
   timers.push(setInterval(() => on() && autoCheck(), 400));
   timers.push(setInterval(() => on() && autoPlayCheck(), 400));
   timers.push(setInterval(() => on() && voteCheck(), 300));
