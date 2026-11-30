@@ -228,3 +228,19 @@
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
 .tsz-name[hidden] { display: none; }
+
+/* Alt+D debug panel */
+.tsz-debug {
+  position: absolute;
+  left: 12px;
+  top: 96px;
+  z-index: 2147483002;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #9ef59e;
+  font: 12px/1.45 Consolas, 'Courier New', monospace;
+  white-space: pre;
+  pointer-events: none;
+}

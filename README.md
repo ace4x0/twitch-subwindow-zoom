@@ -61,6 +61,8 @@ While zoomed into a window, click anywhere on it to go back to the full stream
 
 Leaving fullscreen (Esc) returns to the normal view.
 
+**Alt+D** shows a small debug panel with what the automatic features see (layout found, how much each window is changing, playing/frozen, popup, vote reading). Handy for screenshots when something behaves oddly.
+
 The automatic features (Auto play, the popup switch, click/hover-to-zoom on the
 full stream) only run while the two-window contest layout is on screen. When the
 streamer switches to a normal scene they stand down and any automatic zoom goes

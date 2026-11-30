@@ -659,6 +659,7 @@
   }
 
   function autoCheck() {
+    renderDebug();
     if (!host || !regions || !video?.videoWidth) return;
     updateLayout();
     try { updateNameCache(); } catch (e) { /* unreadable video */ }
@@ -714,10 +715,11 @@
   // repeats the same frame, so almost no pixels change; playing video changes
   // plenty. Only one playing -> zoom it; both or neither -> full stream.
   const MOTION_W = 64, MOTION_H = 36;
-  const MOTION_PIXEL_DELTA = 6;     // luma change that counts as "this pixel changed"
-  const MOTION_FRACTION = 0.005;    // >0.5% of pixels changed = moving (dark, slow scenes too)
+  const MOTION_PIXEL_DELTA = 8;     // luma change that counts as "this pixel changed"
+  const MOTION_FRACTION = 0.01;     // >1% of pixels changed = moving this check
   const MOTION_HITS = 2;            // ~0.8 s of movement to call it playing
-  const MOTION_MISSES = 10;         // ~4 s of stillness to call it frozen (quiet shots aren't "stopped")
+  const MOTION_MISSES = 5;          // ~2 s of stillness to call it frozen
+  const DOMINANCE = 4;              // both "moving" but one changes 4x more: the other is just flicker
   const LEAVE_CHECKS = 8;           // leaving a zoomed window needs the new view wanted ~3 s straight
   let leaveWant = null, leaveCount = 0;
   const mprobe = document.createElement('canvas');
@@ -747,6 +749,7 @@
       let changed = 0;
       for (let i = 0; i < cur.length; i++) if (Math.abs(cur[i] - m.prev[i]) > MOTION_PIXEL_DELTA) changed++;
       m.frac = changed / cur.length;
+      m.ema = (m.ema || 0) * 0.6 + m.frac * 0.4;   // ~2 s smoothing
       const moved = m.frac > MOTION_FRACTION;
       m.hits = moved ? m.hits + 1 : 0;
       m.misses = moved ? 0 : m.misses + 1;
@@ -754,6 +757,27 @@
       if (m.misses >= MOTION_MISSES) m.moving = false;
     }
     m.prev = cur; m.key = key;
+  }
+
+  // ---- Alt+D: live debug panel (what the auto features see) ----
+  let dbgEl = null, dbgOn = false;
+  function renderDebug() {
+    if (!dbgOn || !host) { dbgEl?.remove(); dbgEl = null; return; }
+    if (!dbgEl) { dbgEl = document.createElement('pre'); dbgEl.className = 'tsz-debug'; host.appendChild(dbgEl); }
+    const f = (x) => (x * 100).toFixed(1).padStart(5) + '%';
+    const m = (n) => { const o = motion[n]; return `W${n}  change ${f(o.frac || 0)}  avg ${f(o.ema || 0)}  ` +
+      `hits ${o.hits} still ${o.misses}  -> ${o.moving ? 'PLAYING' : 'frozen'}`; };
+    const fr = autoLayout?.frames;
+    const views = { 0: 'full stream', 1: 'Window 1', 2: 'Window 2', 3: 'Window 3', [BOTH]: '1 + 2' };
+    dbgEl.textContent = [
+      `Twitch Sub-Window Zoom ${chrome.runtime.getManifest().version}   (Alt+D to hide)`,
+      `layout ${layoutOK ? 'FOUND' : 'not found'}` + (fr ? `  W1 x ${fr[0].x0.toFixed(3)}-${fr[0].x1.toFixed(3)}  W2 x ${fr[1].x0.toFixed(3)}-${fr[1].x1.toFixed(3)}  y ${fr[0].top.toFixed(3)}-${fr[0].bot.toFixed(3)}` : ''),
+      `Auto play ${regions.autoPlay === false ? 'OFF' : 'on'}  state ${lastPlayState ?? '-'}  view ${views[active] ?? active}${viewIsAuto ? ' (auto)' : ''}` +
+        (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${LEAVE_CHECKS}` : ''),
+      m(1), m(2),
+      `popup ${w3Seen ? 'SEEN' : 'no'}  ${w3Status || ''}`,
+      `votes ${voteStatus || '-'}`,
+    ].join('\n');
   }
 
   function autoPlayCheck() {
@@ -766,7 +790,12 @@
     }
     try { updateMotion(1); updateMotion(2); }
     catch (e) { playStatus = 'Cannot read video pixels on this page'; updateButtons(); return; }
-    const m1 = motion[1].moving, m2 = motion[2].moving;
+    let m1 = motion[1].moving, m2 = motion[2].moving;
+    if (m1 && m2) {   // compression flicker / small overlays make a frozen window "move" a little
+      const e1 = motion[1].ema || 0, e2 = motion[2].ema || 0;
+      if (e1 > DOMINANCE * e2) m2 = false;
+      else if (e2 > DOMINANCE * e1) m1 = false;
+    }
     lastPlayState = `${+m1}${+m2}`;
     const pct = (n) => (motion[n].frac * 100).toFixed(1) + '%';
     playStatus = `Window 1 ${m1 ? 'playing' : 'frozen'} (${pct(1)} changing), ` +
@@ -918,6 +947,7 @@
     : autoPlayOn() ? regions.autoSwitchPlay !== false
     : regions.autoSwitch0 === true;
 
+  const setTitle = (el, t) => { if (el.title !== t) el.title = t; };
   function updateButtons() {
     if (!bar) return;
     bar.querySelectorAll('[data-win]').forEach((b) =>
@@ -925,7 +955,7 @@
     const vb = bar.querySelector('[data-act="meter"]');
     if (vb) {
       vb.classList.toggle('tsz-on', regions.meterOn !== false);
-      vb.title = 'Show the two vote numbers while zoomed. ' + (voteStatus || '');
+      setTitle(vb, 'Show the two vote numbers while zoomed. ' + (voteStatus || ''));
     }
     bar.querySelector('[data-act="streamer"]')?.classList.toggle('tsz-on', regions.streamerOn !== false);
     bar.querySelector('[data-act="names"]')?.classList.toggle('tsz-on', regions.namesOn !== false);
@@ -934,8 +964,8 @@
     if (ap) {
       const on = regions.autoPlay !== false;
       ap.classList.toggle('tsz-on', on);
-      ap.title = 'Zoom whichever of Window 1 / 2 is playing; full stream when both or neither are. ' +
-        'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off');
+      setTitle(ap, 'Zoom whichever of Window 1 / 2 is playing; full stream when both or neither are. ' +
+        'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off'));
     }
     bar.querySelector('[data-act="auto123"]')?.classList.toggle('tsz-on', regions.autoSwitch1 === true && regions.autoSwitch2 === true);
     bar.querySelector('[data-act="guides"]')?.classList.toggle('tsz-on', showGuides);
@@ -947,8 +977,8 @@
         if (!btn) return;
         btn.classList.toggle('tsz-on', on);
         btn.querySelector('.tsz-dot').classList.toggle('tsz-dot-seen', on && w3Seen);
-        btn.title = `When ${from}, switch to Window 3 when it appears (and back when it leaves). ` +
-          (!on ? 'Off' : w3Error || w3Status || 'Checking...');
+        setTitle(btn, `When ${from}, switch to Window 3 when it appears (and back when it leaves). ` +
+          (!on ? 'Off' : w3Error || w3Status || 'Checking...'));
       });
   }
 
@@ -1377,6 +1407,7 @@
     if (!host || !e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (e.code === 'KeyD') { e.preventDefault(); dbgOn = !dbgOn; renderDebug(); return; }
     const m = /^Digit([1234])$/.exec(e.code);
     if (m) {
       e.preventDefault();
