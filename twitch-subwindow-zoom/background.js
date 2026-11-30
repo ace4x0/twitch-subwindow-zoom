@@ -30,9 +30,11 @@ async function refresh() {
   chrome.action.setBadgeBackgroundColor({ color: text === 'NEW' ? '#1f9d55' : '#777' });
 }
 
-async function checkForUpdate(force = false) {
+// minGap: skip if the last check was more recent than this (12 h for the
+// background timer, 1 minute when the popup is opened).
+async function checkForUpdate(minGap = DAY / 2) {
   const { lastCheck = 0 } = await chrome.storage.local.get('lastCheck');
-  if (!force && Date.now() - lastCheck < DAY / 2) return;
+  if (Date.now() - lastCheck < minGap) return;
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
       headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store',
@@ -48,10 +50,10 @@ async function checkForUpdate(force = false) {
 }
 
 chrome.runtime.onStartup.addListener(() => { refresh(); checkForUpdate(); });
-chrome.runtime.onInstalled.addListener(() => { refresh(); checkForUpdate(true); });
+chrome.runtime.onInstalled.addListener(() => { refresh(); checkForUpdate(0); });
 chrome.alarms.create('update-check', { periodInMinutes: 12 * 60 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'update-check') checkForUpdate(); });
-chrome.runtime.onMessage.addListener((m) => { if (m === 'check-update') checkForUpdate(); });
+chrome.runtime.onMessage.addListener((m) => { if (m === 'check-update') checkForUpdate(60 * 1000); });
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'local' && (ch.enabled || ch.update)) refresh();
 });
