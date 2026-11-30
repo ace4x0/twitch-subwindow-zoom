@@ -857,14 +857,15 @@
       if (!(a >= 0.08 * W && W - b >= 0.08 * W && mid >= 0.15 * W)) return null;
     }
     if (a >= 0.08 * W && W - b >= 0.08 * W && b - a >= 0.15 * W) {
-      // Black down both sides. A real vertical video has solid picture all the
-      // way down its left and right edges and a phone-like shape (9:16 .. 4:5).
+      // Black down both sides. A real narrower-than-widescreen video (phone
+      // 9:16 up to square / 4:3) has solid picture all the way down its left and
+      // right edges and fills the height.
       // A title card (white text on black) or a fade / dark scene doesn't: then
       // we can't tell, so keep the shape we had rather than flip back and forth.
       const lit = (x) => { let n = 0; for (let y = 0; y < H; y++) if (L[y * W + x] >= 28) n++; return n / H; };
       const edge = (lit(a) + lit(a + 1) + lit(b - 1) + lit(b - 2)) / 4;
       const ratio = (b - a) / (H * (f.bot - f.top) / (y1 - y0));
-      if (edge < 0.5 || ratio < 0.45 || ratio > 0.85) return null;
+      if (edge < 0.5 || ratio < 0.45 || ratio > 1.6) return null;
       return { mode: 'pillar', x0: f.x0 + (a / W) * (f.x1 - f.x0), x1: f.x0 + (b / W) * (f.x1 - f.x0) };
     }
     return { mode: 'wide' };
