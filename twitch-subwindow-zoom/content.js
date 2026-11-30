@@ -845,6 +845,17 @@
     let a = 0; while (a < W && colDark[a]) a++;
     let b = W; while (b > a && colDark[b - 1]) b--;
     if (a >= W) return null;              // whole frame black: can't tell, keep what we had
+    // nearly black (a cut / fade between clips): a few faint pixels must not
+    // decide the shape either
+    let darkCols = 0;
+    for (let x = 0; x < W; x++) if (colDark[x]) darkCols++;
+    let darkPx = 0;
+    for (let i = 0; i < L.length; i++) if (L[i] < 28) darkPx++;
+    if (darkPx / L.length > 0.85 && darkCols < W) {
+      // still fine to confirm a pillar whose sides are black and middle is lit
+      const mid = b - a;
+      if (!(a >= 0.08 * W && W - b >= 0.08 * W && mid >= 0.15 * W)) return null;
+    }
     if (a >= 0.08 * W && W - b >= 0.08 * W && b - a >= 0.15 * W) {
       // Black down both sides. A real vertical video has solid picture all the
       // way down its left and right edges and a phone-like shape (9:16 .. 4:5).
