@@ -1434,7 +1434,7 @@
       <button data-act="names" title="Show the contestant's name in Window 1 / 2 and 1 + 2 views">Names</button>
       <button data-act="popup" title="While zoomed on Window 1 or 2, show the top-right popup (Window 3) in the top-right corner when it appears">Popup</button>
       <button data-act="autoplay">Auto play</button>
-      <button data-act="playboth" title="Auto play: when both clips are playing, show 1 + 2 side by side instead of the full stream">Both → 1+2</button>
+      <button data-act="playboth" title="Auto play: when both clips are playing, show 1 + 2 side by side instead of the full stream">1+2 when both play</button>
       <button data-act="playspeed" title="Auto play: how quickly it switches. Quick suits fast back-and-forth; Steady ignores short blips">Speed: Normal</button>
       <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
       <button data-act="auto13">Auto 1→3 <span class="tsz-dot"></span></button>
