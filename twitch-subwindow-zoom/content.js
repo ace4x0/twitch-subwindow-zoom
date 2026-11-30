@@ -150,6 +150,7 @@
     updateStreamer();
     updatePopup();
     updatePip();
+    fitMenu();
     updateGuides();
     updateBoth();
     drawNameOverlay();
@@ -1595,7 +1596,7 @@
     let d = '';
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4, c = Math.cos(a), s_ = Math.sin(a);
-      d += `M${(10 + 4.3 * c).toFixed(2)} ${(8 + 4.3 * s_).toFixed(2)}L${(10 + 6.4 * c).toFixed(2)} ${(8 + 6.4 * s_).toFixed(2)}`;
+      d += `M${(10 + 4.6 * c).toFixed(2)} ${(8 + 4.6 * s_).toFixed(2)}L${(10 + 6.6 * c).toFixed(2)} ${(8 + 6.6 * s_).toFixed(2)}`;
     }
     return d;
   })();
@@ -1605,7 +1606,7 @@
     full: svg('<rect x="1.5" y="1.5" width="17" height="13" rx="2.5"/><rect class="f" x="4" y="5" width="5" height="4" rx=".8"/><rect class="f" x="11" y="5" width="5" height="4" rx=".8"/>'),
     auto: svg('<circle cx="10" cy="8" r="6.5"/><path class="f" d="M8.4 5.1L13 8l-4.6 2.9z"/>'),
     trophy: svg('<path d="M6 2h8v4.5a4 4 0 0 1-8 0z"/><path d="M6 3.5H3.5c0 2 1 3.2 2.8 3.4M14 3.5h2.5c0 2-1 3.2-2.8 3.4M10 10.5v2.5M7 14.5h6"/>'),
-    gear: svg(`<circle cx="10" cy="8" r="3.4"/><path d="${gearPath}"/>`),
+    gear: svg(`<circle cx="10" cy="8" r="3.6" stroke-width="2"/><circle cx="10" cy="8" r="1.2"/><path d="${gearPath}" stroke-width="2.4"/>`),
     votes: svg('<path d="M5 14V8M10 14V2.5M15 14V6" stroke-width="2.6"/>'),
     tag: svg('<path d="M2.5 2.5h6.8l8.2 6.7-5.3 5.3-8.4-6.6z"/><circle cx="6.3" cy="5.6" r="1.1"/>'),
     person: svg('<circle cx="10" cy="5" r="3"/><path d="M4 15c0-3.3 2.7-5.2 6-5.2s6 1.9 6 5.2"/>'),
@@ -1620,6 +1621,13 @@
     keys: svg('<rect x="1.5" y="3" width="17" height="10" rx="2"/><path d="M5 6.5h1M9.5 6.5h1M14 6.5h1M6 10h8"/>'),
   };
 
+  // The menu drops down inside the player: keep it within the player's height.
+  function fitMenu() {
+    const m = bar?.querySelector('.tsz-menu');
+    if (!m || !host?.classList.contains('tsz-menu-open')) return;
+    const hr = host.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    m.style.maxHeight = Math.max(140, Math.min(window.innerHeight, hr.bottom) - mr.top - 8) + 'px';
+  }
   function closeMenu() {
     if (!host?.classList.contains('tsz-menu-open')) return;
     host.classList.remove('tsz-menu-open');
@@ -1890,7 +1898,7 @@
         saveRegions();
         updateButtons();
       }
-      else if (b.dataset.act === 'menu') { host.classList.toggle('tsz-menu-open'); updateButtons(); }
+      else if (b.dataset.act === 'menu') { host.classList.toggle('tsz-menu-open'); fitMenu(); updateButtons(); }
       else if (b.dataset.act === 'score') toggleScore();
       else if (b.dataset.act === 'tips') { closeMenu(); showTips(); }
       else if (b.dataset.act === 'pip') { regions.pipOn = regions.pipOn === false; saveRegions(); applyZoom(); }
