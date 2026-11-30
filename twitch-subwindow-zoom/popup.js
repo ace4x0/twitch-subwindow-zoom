@@ -26,6 +26,21 @@ function newer(a, b) {
   }
   return false;
 }
+// Each browser has its own extensions page (chrome://extensions only works in Chrome).
+function extensionsPage() {
+  const ua = navigator.userAgent;
+  const brands = (navigator.userAgentData?.brands || []).map((b) => b.brand).join(' ');
+  if (/ Edg\//.test(ua) || /Microsoft Edge/.test(brands)) return 'edge://extensions';
+  if (/ OPR\//.test(ua) || /Opera/.test(brands)) return 'opera://extensions';
+  if (navigator.brave || /Brave/.test(brands)) return 'brave://extensions';
+  if (/ Vivaldi\//.test(ua)) return 'vivaldi://extensions';
+  return 'chrome://extensions';
+}
+const extBtn = document.getElementById('ext-link');
+extBtn.textContent = extensionsPage();
+// Pages like chrome://extensions can't be opened from a link, but an extension can open them in a tab.
+extBtn.addEventListener('click', () => chrome.tabs.create({ url: extensionsPage() }));
+
 function showUpdate(u) {
   const box = document.getElementById('upd');
   if (!u || !newer(mine, u.version)) { box.style.display = 'none'; return; }

@@ -19,6 +19,8 @@
   .upd { display: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 6px; background: #1f9d55; color: #fff; font-size: 12px; }
   .upd b { display: block; font-size: 13px; margin-bottom: 4px; }
   .upd a { color: #fff; font-weight: 700; }
+  .extlink { all: unset; cursor: pointer; font-family: ui-monospace, Consolas, monospace; font-weight: 700; text-decoration: underline; }
+  .extlink:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
   .upd ol { margin: 6px 0 0; padding-left: 18px; }
   .ver { margin-top: 12px; color: #6b6b75; font-size: 11px; }
 </style>
@@ -31,7 +33,7 @@
     <a id="upd-link" target="_blank" rel="noopener">Download it from GitHub</a>
     <ol>
       <li>Unzip it over your old folder</li>
-      <li>In <code>chrome://extensions</code>, click reload &#8635; on this extension</li>
+      <li>Open <button type="button" class="extlink" id="ext-link">chrome://extensions</button> and click reload &#8635; on this extension</li>
       <li>Reload Twitch</li>
     </ol>
   </div>
