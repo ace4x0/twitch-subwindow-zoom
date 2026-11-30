@@ -714,10 +714,12 @@
   // repeats the same frame, so almost no pixels change; playing video changes
   // plenty. Only one playing -> zoom it; both or neither -> full stream.
   const MOTION_W = 64, MOTION_H = 36;
-  const MOTION_PIXEL_DELTA = 8;     // luma change that counts as "this pixel changed"
-  const MOTION_FRACTION = 0.01;     // >1% of pixels changed = moving this check
+  const MOTION_PIXEL_DELTA = 6;     // luma change that counts as "this pixel changed"
+  const MOTION_FRACTION = 0.005;    // >0.5% of pixels changed = moving (dark, slow scenes too)
   const MOTION_HITS = 2;            // ~0.8 s of movement to call it playing
-  const MOTION_MISSES = 5;          // ~2 s of stillness to call it frozen
+  const MOTION_MISSES = 10;         // ~4 s of stillness to call it frozen (quiet shots aren't "stopped")
+  const LEAVE_CHECKS = 8;           // leaving a zoomed window needs the new view wanted ~3 s straight
+  let leaveWant = null, leaveCount = 0;
   const mprobe = document.createElement('canvas');
   mprobe.width = MOTION_W; mprobe.height = MOTION_H;
   const mctx = mprobe.getContext('2d', { willReadFrequently: true });
@@ -777,8 +779,18 @@
       playHold = null;
     }
     const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : 0;
+    const current = active === 3 && autoSwitched !== null ? autoSwitched : active;
+    if (current === want) { leaveWant = null; leaveCount = 0; return; }
+    // Zooming in is quick; leaving a zoomed window waits until the new choice
+    // has held for ~3 s, so a quiet moment or a blip in the other window
+    // doesn't throw you out of a video that's still playing.
+    if ((current === 1 || current === 2) && want !== current) {
+      if (leaveWant !== want) { leaveWant = want; leaveCount = 0; }
+      if (++leaveCount < LEAVE_CHECKS) return;
+    }
+    leaveWant = null; leaveCount = 0;
     if (active === 3 && autoSwitched !== null) { autoSwitched = want; return; } // go there when the popup leaves
-    if (active !== want) { active = want; viewIsAuto = true; applyZoom(); }
+    active = want; viewIsAuto = true; applyZoom();
   }
 
   // ---- "1 + 2": Window 1 left, Window 2 right, each as big as fits ----
