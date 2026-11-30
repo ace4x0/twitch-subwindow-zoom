@@ -488,7 +488,7 @@
   const W3_MISSES_TO_RETURN = 5;         // ~2 s of not seeing it
   const probe = document.createElement('canvas');
   const pctx = probe.getContext('2d', { willReadFrequently: true });
-  let w3Box = null, w3Status = '';
+  let w3Box = null, w3Status = '', w3LastLeft = null;
 
   // Grab a patch of the current frame as a luma array.
   function grab(x0, y0, x1, y1, maxW, maxH) {
@@ -951,7 +951,11 @@
     if (!d) { updateButtons(); return; }
 
     const wasSeen = w3Seen;
-    w3Hits = d.found ? w3Hits + 1 : 0;
+    // Popups slide in from the right: until the left edge stops moving between
+    // two checks, keep counting from 1 so we switch once it's fully in.
+    const sliding = d.found && !w3Seen && w3LastLeft !== null && Math.abs(d.left - w3LastLeft) > 0.01;
+    w3LastLeft = d.found ? d.left : null;
+    w3Hits = d.found ? (sliding ? 1 : w3Hits + 1) : 0;
     w3Misses = d.found ? 0 : w3Misses + 1;
     if (w3Hits >= W3_HITS_TO_SWITCH) w3Seen = true;
     if (w3Misses >= W3_MISSES_TO_RETURN) { w3Seen = false; w3Box = null; w3Dismissed = false; }
