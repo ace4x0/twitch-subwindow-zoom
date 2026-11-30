@@ -114,7 +114,7 @@
     if (active) hideHover();
     updateHints(null);
     if (!active) return;
-    if (active === BOTH) { video.style.clipPath = 'inset(50%)'; return; } // hide video; canvas shows both
+    if (active === BOTH || active === 3) { video.style.clipPath = 'inset(50%)'; return; } // hide video; canvas draws the view
 
     const r = regionFor(active);
     const vr = video.getBoundingClientRect();
@@ -258,6 +258,31 @@
   const DARK_LUMA = 30, DARK_ROWS = 0.9;
   const POPUP_WITH_GIFT_LINE_H = 0.455;  // popup ends ~0.411; gifter line below it ends ~0.445
   const GIFT_LINE_MIN_W = 0.24;          // gifter line is ~0.22 wide, centred under the popup
+
+  // Window 3 as two pieces: the popup exactly, plus the "X just gifted N subs!"
+  // strip under it (centred, at least wide enough for the line). Drawing them
+  // separately keeps narrow popups from pulling in the stream on either side.
+  function w3Pieces(box) {
+    const pieces = [box];
+    const top = box.y + box.h;
+    if (top < POPUP_WITH_GIFT_LINE_H - 0.01) {
+      const w = Math.max(box.w, GIFT_LINE_MIN_W);
+      const x = Math.max(0, Math.min(1 - w, box.x + box.w / 2 - w / 2));
+      pieces.push({ x, y: top, w, h: POPUP_WITH_GIFT_LINE_H - top });
+    }
+    return pieces;
+  }
+  // Stack pieces vertically, each centred, at scale k (video px -> canvas px).
+  function stackLayout(src, k, areaW, areaH) {
+    const W = Math.max(...src.map((s) => s.sw)) * k, H = src.reduce((a, s) => a + s.sh, 0) * k;
+    let y = (areaH - H) / 2;
+    return src.map((s) => {
+      const d = { x: (areaW - s.sw * k) / 2, y, w: s.sw * k, h: s.sh * k };
+      y += d.h;
+      return d;
+    }).map((d) => ({ ...d, W, H }));
+  }
+  const toSrc = (r, vw, vh) => ({ sx: r.x * vw, sy: r.y * vh, sw: r.w * vw, sh: r.h * vh });
   const W3_HITS_TO_SWITCH = 3;           // ~1.2 s of seeing it
   const W3_MISSES_TO_RETURN = 5;         // ~2 s of not seeing it
   const probe = document.createElement('canvas');
@@ -337,14 +362,8 @@
     let boxChanged = false;
     if (d.found && w3Hits >= W3_HITS_TO_SWITCH) {
       const r3 = regions[3] || { y: 0, h: 0.411 };
-      // Reach down past the popup to include the "X just gifted N subs!" line,
-      // and make sure narrow popups are wide enough for that line too.
-      let x = d.left, w = d.right - d.left;
-      if (w < GIFT_LINE_MIN_W) {
-        x = Math.max(0, Math.min(1 - GIFT_LINE_MIN_W, x + w / 2 - GIFT_LINE_MIN_W / 2));
-        w = GIFT_LINE_MIN_W;
-      }
-      const nb = { x, y: r3.y, w, h: Math.max(r3.h, POPUP_WITH_GIFT_LINE_H) };
+      // Exactly the popup; the gift line under it is added separately (w3Pieces).
+      const nb = { x: d.left, y: r3.y, w: d.right - d.left, h: r3.h };
       boxChanged = !w3Box || Math.abs(nb.x - w3Box.x) > 0.01 || Math.abs(nb.w - w3Box.w) > 0.01;
       if (boxChanged) w3Box = nb;
     }
@@ -440,7 +459,8 @@
   // in the page so Twitch's controls and our overlays stay on top of it.
   function updateBoth() {
     cancelAnimationFrame(bothRaf);
-    const show = active === BOTH && video?.videoWidth && regions[1] && regions[2];
+    const show = video?.videoWidth &&
+      ((active === BOTH && regions[1] && regions[2]) || (active === 3 && regionFor(3)));
     if (!show) { bothCanvas?.remove(); bothCanvas = null; return; }
     if (!bothCanvas) {
       bothCanvas = document.createElement('canvas');
@@ -448,7 +468,6 @@
       video.insertAdjacentElement('afterend', bothCanvas);
     }
     const vw = video.videoWidth, vh = video.videoHeight;
-    const src = [regions[1], regions[2]].map((r) => ({ sx: r.x * vw, sy: r.y * vh, sw: r.w * vw, sh: r.h * vh }));
     const pr = visibleBox();
     const op = (bothCanvas.offsetParent || host).getBoundingClientRect();
     Object.assign(bothCanvas.style, {
@@ -458,15 +477,25 @@
     const dpr = window.devicePixelRatio || 1;
     const CW = Math.round(pr.width * dpr), CH = Math.round(pr.height * dpr);
     bothCanvas.width = CW; bothCanvas.height = CH;
-    // Fit each window into half the width (minus a small gap), same scale for both.
-    const gap = 8 * dpr, halfW = (CW - gap) / 2;
-    const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, CH / s.sh)));
-    const dst = src.map((s, i) => {
-      const w = s.sw * k, h = s.sh * k;
-      const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
-      return { x, y: (CH - h) / 2, w, h };
-    });
-    bothDst = dst;
+    let src, dst;
+    if (active === 3) {
+      // Window 3: popup + gift line stacked, as big as fits.
+      src = w3Pieces(regionFor(3)).map((r) => toSrc(r, vw, vh));
+      const Wt = Math.max(...src.map((s) => s.sw)), Ht = src.reduce((a, s) => a + s.sh, 0);
+      dst = stackLayout(src, Math.min(CW / Wt, CH / Ht), CW, CH);
+      bothDst = [];
+    } else {
+      // 1 + 2: fit each window into half the width (minus a small gap), same scale for both.
+      src = [regions[1], regions[2]].map((r) => toSrc(r, vw, vh));
+      const gap = 8 * dpr, halfW = (CW - gap) / 2;
+      const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, CH / s.sh)));
+      dst = src.map((s, i) => {
+        const w = s.sw * k, h = s.sh * k;
+        const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
+        return { x, y: (CH - h) / 2, w, h };
+      });
+      bothDst = dst;
+    }
     const ctx = bothCanvas.getContext('2d');
     const draw = () => {
       ctx.fillStyle = '#000';
@@ -488,10 +517,10 @@
     if (!show) return;
 
     const vw = video.videoWidth, vh = video.videoHeight;
-    const sx = r.x * vw, sy = r.y * vh, sw = r.w * vw, sh = r.h * vh;
+    const src = w3Pieces(r).map((p) => toSrc(p, vw, vh));
     const pr = visibleBox(), hr = host.getBoundingClientRect();
     const k = Math.min(pr.width / vw, pr.height / vh); // the whole stream's scale on this screen
-    const w = sw * k, h = sh * k;
+    const w = Math.max(...src.map((s) => s.sw)) * k, h = src.reduce((a, s) => a + s.sh, 0) * k;
     Object.assign(popupCanvas.style, {
       width: w + 'px', height: h + 'px',
       left: pr.left - hr.left + pr.width - w + 'px',
@@ -501,8 +530,10 @@
     popupCanvas.width = Math.round(w * dpr);
     popupCanvas.height = Math.round(h * dpr);
     const ctx = popupCanvas.getContext('2d');
+    const dst = stackLayout(src, k * dpr, popupCanvas.width, popupCanvas.height);
     const draw = () => {
-      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, popupCanvas.width, popupCanvas.height);
+      ctx.clearRect(0, 0, popupCanvas.width, popupCanvas.height);
+      src.forEach((s, i) => ctx.drawImage(video, s.sx, s.sy, s.sw, s.sh, dst[i].x, dst[i].y, dst[i].w, dst[i].h));
       popupRaf = requestAnimationFrame(draw);
     };
     draw();

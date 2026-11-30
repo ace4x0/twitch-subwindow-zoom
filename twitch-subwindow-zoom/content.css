@@ -114,7 +114,7 @@
   position: absolute;
   z-index: 2147482999;
   pointer-events: none;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.7)); /* follows the popup + gift-line shape */
 }
 .tsz-popup[hidden] { display: none; }
 
