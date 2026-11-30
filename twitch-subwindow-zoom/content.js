@@ -547,7 +547,8 @@
     const right = b > BAR_X1 - 0.02 ? 0.996 : b;   // reaches (nearly) the bar's end: the stream's edge
     // Only look further left when the popup really covers the bar's first column;
     // a popup starting just inside the bar (e.g. 0.6625) has its left edge right there.
-    const left = covered[0] > 1 ? a : strongestLeftEdge();
+    // (allow a few dark columns at the start: the popup's own picture can be dark at its edge)
+    const left = covered[0] > 0.03 * W ? a : strongestLeftEdge();
     return { found: true, frac, left, right };
   }
 
