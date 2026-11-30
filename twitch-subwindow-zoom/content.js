@@ -505,14 +505,66 @@
     for (const c of kept) {    // popup covering a frame's top: borrow the top from a level frame
       if (c.full) continue;
       const m = full.find((f) => Math.abs(f.bot - c.bot) < 0.01);
-      if (m) { c.top = m.top; c.full = true; }
+      if (m) { c.top = m.top; c.full = true; c.borrowedTop = m; }
     }
     const frames = kept.filter((c) => c.full).sort((a, b) => a.x0 - b.x0);
     if (frames.length !== 2) return null;
+    frames.forEach(refineFrame);
+    for (const f of frames) if (f.borrowedTop) f.top = f.borrowedTop.top; // follow the refined partner
     const [a, b] = frames, wa = a.x1 - a.x0, wb = b.x1 - b.x0;
     if (a.x1 > b.x0 || Math.abs(wa - wb) > 0.15 * Math.max(wa, wb) || Math.abs(a.bot - b.bot) > 0.02) return null;
     return frames;
   }
+  // The coarse scan works on a shrunk copy, where the frame's thin grey border
+  // blurs into the black and shifts edges by a pixel or two. Re-measure each
+  // edge at full resolution in a thin strip: the edge is where >=80% of the
+  // strip is black.
+  function refineFrame(f) {
+    const vh = video.videoHeight, vw = video.videoWidth;
+    const darkFrac = (L, n, step, count, stride) => {
+      let d = 0;
+      for (let i = 0; i < count; i++) if (L[n + i * stride] < 28) d++;
+      return d / count;
+    };
+    const M = 0.012;
+    // left / right: columns across the bottom black band (no tags there)
+    const by0 = f.bot - 0.03, by1 = f.bot - 0.008;
+    for (const side of ['x0', 'x1']) {
+      const a = f[side] - M, b = f[side] + M;
+      const { L, W, H } = grab(a, by0, b, by1, 4000, 4000);
+      const cols = [];
+      for (let x = 0; x < W; x++) cols.push(darkFrac(L, x, 0, H, W) >= 0.8);
+      // walk outward from inside the frame until the black stops (the border)
+      if (side === 'x0') {
+        let i = W - 1; if (!cols[i]) continue;
+        while (i > 0 && cols[i - 1]) i--;
+        f.x0 = a + (i / W) * (b - a);
+      } else {
+        let i = 0; if (!cols[i]) continue;
+        while (i < W - 1 && cols[i + 1]) i++;
+        f.x1 = a + ((i + 1) / W) * (b - a);
+      }
+    }
+    // top / bottom: rows across the middle half of the frame (avoids VIDEO/WINNER tags)
+    const w = f.x1 - f.x0, mx0 = f.x0 + w * 0.25, mx1 = f.x0 + w * 0.75;
+    for (const side of ['top', 'bot']) {
+      if (side === 'top' && f.borrowedTop) continue;   // covered by the popup
+      const a = f[side] - M, b = f[side] + M;
+      const { L, W, H } = grab(mx0, a, mx1, b, 4000, 4000);
+      const rows = [];
+      for (let y = 0; y < H; y++) rows.push(darkFrac(L, y * W, 0, W, 1) >= 0.8);
+      if (side === 'top') {
+        let i = H - 1; if (!rows[i]) continue;
+        while (i > 0 && rows[i - 1]) i--;
+        f.top = a + (i / H) * (b - a);
+      } else {
+        let i = 0; if (!rows[i]) continue;
+        while (i < H - 1 && rows[i + 1]) i++;
+        f.bot = a + ((i + 1) / H) * (b - a);
+      }
+    }
+  }
+
   // Everything placed relative to the frames (offsets measured on two layouts).
   function deriveLayout([f1, f2]) {
     const vw = video.videoWidth, vh = video.videoHeight;
