@@ -719,7 +719,9 @@
   const MOTION_FRACTION = 0.01;     // >1% of pixels changed = moving this check
   const MOTION_HITS = 2;            // ~0.8 s of movement to call it playing
   const MOTION_MISSES = 5;          // ~2 s of stillness to call it frozen
-  const DOMINANCE = 4;              // both "moving" but one changes 4x more: the other is just flicker
+  const DOMINANCE = 4;              // both "moving" but one changes 4x more...
+  const FLICKER_MAX = 0.03;         // ...AND the weaker one averages under 3%: it's just flicker
+                                    // (a calm but real video was seen at ~16%, flicker ~1-3%)
   const LEAVE_CHECKS = 8;           // leaving a zoomed window needs the new view wanted ~3 s straight
   let leaveWant = null, leaveCount = 0;
   const mprobe = document.createElement('canvas');
@@ -793,8 +795,8 @@
     let m1 = motion[1].moving, m2 = motion[2].moving;
     if (m1 && m2) {   // compression flicker / small overlays make a frozen window "move" a little
       const e1 = motion[1].ema || 0, e2 = motion[2].ema || 0;
-      if (e1 > DOMINANCE * e2) m2 = false;
-      else if (e2 > DOMINANCE * e1) m1 = false;
+      if (e2 < FLICKER_MAX && e1 > DOMINANCE * e2) m2 = false;
+      else if (e1 < FLICKER_MAX && e2 > DOMINANCE * e1) m1 = false;
     }
     lastPlayState = `${+m1}${+m2}`;
     const pct = (n) => (motion[n].frac * 100).toFixed(1) + '%';
