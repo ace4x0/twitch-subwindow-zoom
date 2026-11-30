@@ -926,6 +926,17 @@
       if (keep) updateShapes();
       return keep;
     }
+    // Same left / right edges but a different top / bottom while the frames we
+    // have are still on screen: an empty (all black) frame or its corner tag
+    // threw off the row scan. A real move / resize changes the width too.
+    const sameX = autoLayout && fr.every((f, i) =>
+      Math.abs(f.x0 - autoLayout.frames[i].x0) < 0.006 && Math.abs(f.x1 - autoLayout.frames[i].x1) < 0.006 &&
+      f.top >= autoLayout.frames[i].top - 0.002 && f.bot <= autoLayout.frames[i].bot + 0.002);   // only ever shorter
+    if (sameX && !sameFrames(fr, autoLayout.frames) && autoLayout.frames.some(framePresent)) {
+      pendingLayout = null;
+      updateShapes();
+      return true;
+    }
     if (!autoLayout || !sameFrames(fr, autoLayout.frames)) {
       if (sameFrames(fr, pendingLayout)) {
         autoLayout = deriveLayout(fr); pendingLayout = null;
