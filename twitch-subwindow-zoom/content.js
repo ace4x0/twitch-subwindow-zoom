@@ -1,0 +1,831 @@
+// Twitch Sub-Window Zoom
+// Zooms + crops the Twitch <video> so one picture-in-picture window inside the
+// stream fills the player (and the screen, in fullscreen).
+// Regions are fractions (0..1) of the video frame, stored per channel.
+(() => {
+  'use strict';
+
+  // Estimated from MurderCrumpet's "Best Avatar Contest" layout (16:9 inner area
+  // of each window). Use "Set 1"/"Set 2" on the toolbar to re-draw them.
+  const DEFAULT_REGIONS = {
+    murdercrumpet: {
+      1: { x: 0.203, y: 0.240, w: 0.340, h: 0.351 }, // trimmed: yellow/border lines left + right, dark strip top
+      2: { x: 0.658, y: 0.235, w: 0.336, h: 0.356 }, // trimmed: yellow frame line (left) + black edge (right)
+      3: { x: 0.597, y: 0.000, w: 0.399, h: 0.411 }, // top-right video
+      num1: { x: 0.496, y: 0.684, w: 0.050, h: 0.046 }, // left vote number
+      num2: { x: 0.654, y: 0.684, w: 0.050, h: 0.046 }, // right vote number
+      streamer: { x: 0.000, y: 0.375, w: 0.205, h: 0.625 }, // streamer's avatar, bottom-left
+    },
+  };
+  const FALLBACK = DEFAULT_REGIONS.murdercrumpet;
+
+  let channel = null;
+  let regions = null;
+  let active = 0;          // 0 = normal view, 1/2/3 = zoomed window
+  let weEnteredFs = false; // reset zoom when leaving a fullscreen we started
+  let video = null, host = null, bar = null, cal = null;
+  let resizeObs = null;
+  let meterCanvas = null, meterRaf = 0;
+  let streamerCanvas = null, streamerRaf = 0;
+  let popupCanvas = null, popupRaf = 0;
+  let bothCanvas = null, bothRaf = 0;
+  const BOTH = 12;                   // "1 + 2" side-by-side view
+  let guidesEl = null, showGuides = false;
+  let playHold = null, lastPlayState = null, playStatus = ''; // Auto play: hold after manual view change
+  let w3Dismissed = false;           // user changed view while the popup was up: don't auto-switch until it leaves
+  let autoSwitched = null;           // view we auto-switched away from (0 = full stream, 1, 2); null = none
+  let w3Seen = false, w3Hits = 0, w3Misses = 0, w3Error = '';
+
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const channelFromPath = () => (location.pathname.split('/')[1] || '').toLowerCase();
+  const key = (ch) => 'regions:' + ch;
+
+  const AREA_KEYS = ['1', '2', '3', 'num1', 'num2', 'streamer'];
+
+  async function loadRegions(ch) {
+    const k = key(ch);
+    const got = await chrome.storage.sync.get(k);
+    // Merge so windows added later (e.g. 3) still get defaults when 1/2 were customised.
+    const defs = clone(DEFAULT_REGIONS[ch] || FALLBACK);
+    const saved = got[k] || {};
+    regions = { ...defs, ...saved };
+    // Areas only come from storage if the user drew them with a Set button.
+    // (Older versions saved every area on any toggle, which froze the defaults
+    // and hid later fixes to them.)
+    regions.custom = saved.custom || {};
+    for (const a of AREA_KEYS) if (!regions.custom[a]) regions[a] = defs[a];
+    // v1.18 defaults: Auto 1->3 and Auto 2->3 on, Auto stream->3 off, Popup on
+    // (Popup only shows when the current view isn't auto-switching anyway).
+    // Applied once to existing settings.
+    if ((regions.settingsVersion || 0) < 5) {
+      regions.autoSwitch0 = false;
+      regions.autoSwitch1 = regions.autoSwitch2 = true;
+      regions.popupOn = true;
+      regions.settingsVersion = 5;
+      saveRegions();
+    }
+  }
+  const saveRegions = () => chrome.storage.sync.set({ [key(channel)]: regions });
+
+  function findPlayer() {
+    const v = document.querySelector('[data-a-target="video-player"] video') ||
+              document.querySelector('.video-player video');
+    if (!v) return null;
+    const p = v.closest('[data-a-target="video-player"]') || v.closest('.video-player') || v.parentElement;
+    return { v, p };
+  }
+
+  // Box (in video-element px) where the frame is actually drawn (object-fit: contain).
+  function contentBox(ew, eh) {
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    const s = Math.min(ew / vw, eh / vh);
+    const w = vw * s, h = vh * s;
+    return { x: (ew - w) / 2, y: (eh - h) / 2, w, h };
+  }
+
+  // The area the zoomed window should fill: the player, trimmed to what is
+  // actually on screen (in fullscreen Twitch's player box can extend past the
+  // screen, which pushed the zoom off-centre).
+  function visibleBox() {
+    const boxes = [host.getBoundingClientRect(),
+                   { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }];
+    if (document.fullscreenElement) boxes.push(document.fullscreenElement.getBoundingClientRect());
+    const left = Math.max(...boxes.map((b) => b.left));
+    const top = Math.max(...boxes.map((b) => b.top));
+    const right = Math.min(...boxes.map((b) => b.right));
+    const bottom = Math.min(...boxes.map((b) => b.bottom));
+    return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+  }
+
+  function applyZoom() {
+    if (!video || !host) return;
+    video.style.transform = '';
+    video.style.clipPath = '';
+    if (active && active !== BOTH && !regions[active]) active = 0;
+    host.classList.toggle('tsz-zoomed', !!active);
+    host.classList.toggle('tsz-compact', host.clientWidth < 1500);
+    updateButtons();
+    updateMeter();
+    updateStreamer();
+    updatePopup();
+    updateGuides();
+    updateBoth();
+    if (!active) return;
+    if (active === BOTH) { video.style.clipPath = 'inset(50%)'; return; } // hide video; canvas shows both
+
+    const r = regionFor(active);
+    const vr = video.getBoundingClientRect();
+    const pr = visibleBox();
+    const c = contentBox(vr.width, vr.height);
+
+    // Region in video-local px
+    const rx = c.x + r.x * c.w, ry = c.y + r.y * c.h;
+    const rw = r.w * c.w,       rh = r.h * c.h;
+
+    const s = Math.min(pr.width / rw, pr.height / rh);
+    // Player centre expressed in video-local coords
+    const pcx = pr.left + pr.width / 2 - vr.left;
+    const pcy = pr.top + pr.height / 2 - vr.top;
+    const tx = pcx - s * (rx + rw / 2);
+    const ty = pcy - s * (ry + rh / 2);
+
+    // Hide everything outside the chosen window (clip is applied pre-transform).
+    video.style.clipPath =
+      `inset(${ry}px ${vr.width - rx - rw}px ${vr.height - ry - rh}px ${rx}px)`;
+    video.style.transformOrigin = '0 0';
+    video.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+  }
+
+  // ---- Live copy of the two vote numbers, shown at the bottom while zoomed ----
+  // The numbers are pixels in the stream, so we redraw just those two small
+  // patches of the video onto a canvas every frame, side by side.
+  const CONTROLS_CLEARANCE = 110; // px kept free for Twitch's scrub bar + controls
+  function updateMeter() {
+    if (!meterCanvas) return;
+    cancelAnimationFrame(meterRaf);
+    const a = regions.num1, b = regions.num2;
+    const show = !!(active && a && b && regions.meterOn !== false && video.videoWidth);
+    meterCanvas.hidden = !show;
+    if (!show) return;
+
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const src = [a, b].map((r) => ({ sx: r.x * vw, sy: r.y * vh, sw: r.w * vw, sh: r.h * vh }));
+    const pr = visibleBox(), hr = host.getBoundingClientRect();
+    const h = Math.max(28, pr.height * 0.07);   // on-screen height of each number
+    const gap = h * 0.6;
+    const ws = src.map((s) => h * s.sw / s.sh);
+    const w = ws[0] + gap + ws[1];
+    Object.assign(meterCanvas.style, {
+      width: w + 'px', height: h + 'px',
+      left: pr.left - hr.left + (pr.width - w) / 2 + 'px',
+      top: pr.top - hr.top + pr.height - h - CONTROLS_CLEARANCE + 'px',
+    });
+    const dpr = window.devicePixelRatio || 1;
+    meterCanvas.width = Math.round(w * dpr);
+    meterCanvas.height = Math.round(h * dpr);
+    const ctx = meterCanvas.getContext('2d');
+    const dx = [0, (ws[0] + gap) * dpr];
+    const draw = () => {
+      ctx.clearRect(0, 0, meterCanvas.width, meterCanvas.height);
+      src.forEach((s, i) =>
+        ctx.drawImage(video, s.sx, s.sy, s.sw, s.sh, dx[i], 0, ws[i] * dpr, meterCanvas.height));
+      meterRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  // ---- Live copy of the streamer's avatar, bottom-left while zoomed ----
+  function updateStreamer() {
+    if (!streamerCanvas) return;
+    cancelAnimationFrame(streamerRaf);
+    const r = regions.streamer;
+    const show = !!(active && r && regions.streamerOn !== false && video.videoWidth);
+    streamerCanvas.hidden = !show;
+    if (!show) return;
+
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const sx = r.x * vw, sy = r.y * vh, sw = r.w * vw, sh = r.h * vh;
+    const pr = visibleBox(), hr = host.getBoundingClientRect();
+    let h = pr.height * 0.45, w = h * sw / sh;
+    if (w > pr.width * 0.3) { w = pr.width * 0.3; h = w * sh / sw; }
+    Object.assign(streamerCanvas.style, {
+      width: w + 'px', height: h + 'px',
+      left: pr.left - hr.left + 12 + 'px',
+      top: pr.top - hr.top + pr.height - h - CONTROLS_CLEARANCE + 'px',
+    });
+    const dpr = window.devicePixelRatio || 1;
+    streamerCanvas.width = Math.round(w * dpr);
+    streamerCanvas.height = Math.round(h * dpr);
+    const ctx = streamerCanvas.getContext('2d');
+    const draw = () => {
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, streamerCanvas.width, streamerCanvas.height);
+      streamerRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  // ---- "Show boxes": outline every saved area on the normal (unzoomed) view ----
+  const GUIDES = [
+    ['1', 'Window 1', '#3b82f6'], ['2', 'Window 2', '#ef4444'], ['3', 'Window 3', '#22c55e'],
+    ['num1', 'Vote L', '#facc15'], ['num2', 'Vote R', '#facc15'], ['streamer', 'Streamer', '#d946ef'],
+  ];
+  function updateGuides() {
+    if (!guidesEl) return;
+    const show = showGuides && !active && video.videoWidth;
+    guidesEl.hidden = !show;
+    guidesEl.innerHTML = '';
+    if (!show) return;
+    const vr = video.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    const c = contentBox(vr.width, vr.height);
+    for (let [k, label, color] of GUIDES) {
+      const r = k === '3' ? regionFor(3) : regions[k];
+      if (!r) continue;
+      if (k === '3' && w3Seen && w3Box) label = 'Window 3 (detected)';
+      const d = document.createElement('div');
+      d.className = 'tsz-guide';
+      Object.assign(d.style, {
+        left: vr.left - hr.left + c.x + r.x * c.w + 'px',
+        top: vr.top - hr.top + c.y + r.y * c.h + 'px',
+        width: r.w * c.w + 'px',
+        height: r.h * c.h + 'px',
+        borderColor: color,
+      });
+      const t = document.createElement('span');
+      t.textContent = label;
+      t.style.background = color;
+      d.appendChild(t);
+      guidesEl.appendChild(d);
+    }
+  }
+
+  // ---- Detect the top-right popup ("Window 3"), whatever its size ----
+  // There's no data for it, so we read pixels. Window 2's frame has a solid
+  // black bar along its top (y ~0.16-0.24). The popup always starts at the top
+  // of the frame and hangs down over that bar, so: whichever columns of the bar
+  // are NOT black = where the popup is.
+  //  - bar all black            -> no popup
+  //  - part of the bar covered  -> popup; right edge = end of covered span;
+  //                                left edge = start of span, or if the span
+  //                                reaches the bar's left end, the strongest
+  //                                vertical edge just left of window 2
+  //  - whole bar covered        -> the big popup: use the saved Window 3 box
+  // Tested against screenshots of all three popup sizes + two without.
+  const BAR_X0 = 0.655, BAR_X1 = 0.995, BAR_Y0 = 0.195, BAR_Y1 = 0.23; // avoids frame border, VIDEO/WINNER tags
+  const EDGE_X0 = 0.57, EDGE_X1 = 0.665, EDGE_Y0 = 0.065, EDGE_Y1 = 0.15;
+  const DARK_LUMA = 30, DARK_ROWS = 0.9;
+  const POPUP_WITH_GIFT_LINE_H = 0.455;  // popup ends ~0.411; gifter line below it ends ~0.445
+  const GIFT_LINE_MIN_W = 0.24;          // gifter line is ~0.22 wide, centred under the popup
+  const W3_HITS_TO_SWITCH = 3;           // ~1.2 s of seeing it
+  const W3_MISSES_TO_RETURN = 5;         // ~2 s of not seeing it
+  const probe = document.createElement('canvas');
+  const pctx = probe.getContext('2d', { willReadFrequently: true });
+  let w3Box = null, w3Status = '';
+
+  // Grab a patch of the current frame as a luma array.
+  function grab(x0, y0, x1, y1, maxW, maxH) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const W = Math.max(8, Math.min(maxW, Math.round((x1 - x0) * vw)));
+    const H = Math.max(4, Math.min(maxH, Math.round((y1 - y0) * vh)));
+    if (probe.width !== W || probe.height !== H) { probe.width = W; probe.height = H; }
+    pctx.drawImage(video, x0 * vw, y0 * vh, (x1 - x0) * vw, (y1 - y0) * vh, 0, 0, W, H);
+    const px = pctx.getImageData(0, 0, W, H).data; // throws if the video is cross-origin
+    const L = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) L[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+    return { L, W, H };
+  }
+
+  // Strongest vertical edge in the strip just left of window 2.
+  function strongestLeftEdge() {
+    const { L, W, H } = grab(EDGE_X0, EDGE_Y0, EDGE_X1, EDGE_Y1, 400, 80);
+    let bestX = 0, bestM = -1;
+    for (let x = 1; x < W - 1; x++) {
+      let sum = 0;
+      for (let y = 0; y < H; y++) sum += Math.abs(L[y * W + x + 1] - L[y * W + x - 1]);
+      if (sum > bestM) { bestM = sum; bestX = x; }
+    }
+    return EDGE_X0 + (bestX / W) * (EDGE_X1 - EDGE_X0);
+  }
+
+  function detectW3() {
+    if (!video?.videoWidth) return null;
+    const { L, W, H } = grab(BAR_X0, BAR_Y0, BAR_X1, BAR_Y1, 800, 40);
+    const covered = [];
+    for (let x = 0; x < W; x++) {
+      let dark = 0;
+      for (let y = 0; y < H; y++) if (L[y * W + x] < DARK_LUMA) dark++;
+      if (dark / H < DARK_ROWS) covered.push(x);
+    }
+    const frac = covered.length / W;
+    if (frac < 0.03) return { found: false, frac };
+    const toX = (i) => BAR_X0 + (i / W) * (BAR_X1 - BAR_X0);
+    const r3 = regions[3] || { x: 0.597, w: 0.399 };
+    if (frac > 0.98) return { found: true, frac, left: r3.x, right: r3.x + r3.w };
+    const a = toX(covered[0]), b = toX(covered[covered.length - 1] + 1);
+    const right = b > BAR_X1 - 0.005 ? 0.996 : b;
+    // Only look further left when the popup really covers the bar's first column;
+    // a popup starting just inside the bar (e.g. 0.6625) has its left edge right there.
+    const left = covered[0] > 1 ? a : strongestLeftEdge();
+    return { found: true, frac, left, right };
+  }
+
+  // Window 3's box: the detected popup when it's showing, else the saved one.
+  function regionFor(n) {
+    if (n === 3 && w3Seen && w3Box) return w3Box;
+    return regions[n];
+  }
+
+  function autoCheck() {
+    if (!host || !regions) return;
+    const auto2 = regions.autoSwitch2 === true;   // Auto 2->3 (default on via settings migration)
+    const auto1 = regions.autoSwitch1 === true;   // Auto 1->3 (default on via settings migration)
+    const auto0 = regions.autoSwitch0 === true;   // Auto stream->3, default off
+    const autoBoth = regions.autoSwitchBoth !== false; // 1 + 2 mode's own setting, default on
+    let d;
+    try { d = detectW3(); w3Error = ''; }
+    catch (e) { w3Error = 'Cannot read video pixels on this page'; d = null; }
+    if (!d) { updateButtons(); return; }
+
+    const wasSeen = w3Seen;
+    w3Hits = d.found ? w3Hits + 1 : 0;
+    w3Misses = d.found ? 0 : w3Misses + 1;
+    if (w3Hits >= W3_HITS_TO_SWITCH) w3Seen = true;
+    if (w3Misses >= W3_MISSES_TO_RETURN) { w3Seen = false; w3Box = null; w3Dismissed = false; }
+
+    let boxChanged = false;
+    if (d.found && w3Hits >= W3_HITS_TO_SWITCH) {
+      const r3 = regions[3] || { y: 0, h: 0.411 };
+      // Reach down past the popup to include the "X just gifted N subs!" line,
+      // and make sure narrow popups are wide enough for that line too.
+      let x = d.left, w = d.right - d.left;
+      if (w < GIFT_LINE_MIN_W) {
+        x = Math.max(0, Math.min(1 - GIFT_LINE_MIN_W, x + w / 2 - GIFT_LINE_MIN_W / 2));
+        w = GIFT_LINE_MIN_W;
+      }
+      const nb = { x, y: r3.y, w, h: Math.max(r3.h, POPUP_WITH_GIFT_LINE_H) };
+      boxChanged = !w3Box || Math.abs(nb.x - w3Box.x) > 0.01 || Math.abs(nb.w - w3Box.w) > 0.01;
+      if (boxChanged) w3Box = nb;
+    }
+    w3Status = d.found
+      ? `Window 3 ${w3Seen ? 'detected' : 'appearing'}: x ${d.left.toFixed(3)} to ${d.right.toFixed(3)}`
+      : `Window 3 not detected (${Math.round(d.frac * 100)}% of window 2's top bar covered)`;
+
+    const from0 = ((active === 0 && auto0) || (active === BOTH && autoBoth)) && !cal && !showGuides; // not while drawing/checking boxes
+    if (w3Seen && !w3Dismissed && ((active === 2 && auto2) || (active === 1 && auto1) || from0)) {
+      autoSwitched = active; active = 3; applyZoom();
+    } else if (active === 3 && autoSwitched !== null && !w3Seen) {
+      active = autoSwitched; autoSwitched = null; applyZoom();
+    } else if (boxChanged && (active === 3 || showGuides)) {
+      applyZoom(); // popup changed size while we're showing it
+    } else if (wasSeen !== w3Seen || boxChanged) {
+      updatePopup();
+    }
+    updateButtons();
+  }
+
+  // ---- Auto play: zoom whichever of Window 1 / 2 is playing ----
+  // Compare each window's picture with the previous check. Frozen/paused video
+  // repeats the same frame, so almost no pixels change; playing video changes
+  // plenty. Only one playing -> zoom it; both or neither -> full stream.
+  const MOTION_W = 64, MOTION_H = 36;
+  const MOTION_PIXEL_DELTA = 8;     // luma change that counts as "this pixel changed"
+  const MOTION_FRACTION = 0.01;     // >1% of pixels changed = moving this check
+  const MOTION_HITS = 2;            // ~0.8 s of movement to call it playing
+  const MOTION_MISSES = 5;          // ~2 s of stillness to call it frozen
+  const mprobe = document.createElement('canvas');
+  mprobe.width = MOTION_W; mprobe.height = MOTION_H;
+  const mctx = mprobe.getContext('2d', { willReadFrequently: true });
+  const motion = { 1: { prev: null, key: '', frac: 0, hits: 0, misses: 0, moving: false },
+                   2: { prev: null, key: '', frac: 0, hits: 0, misses: 0, moving: false } };
+
+  // Window area to watch; skip the part the top-right popup covers (it moves).
+  function motionRegion(n) {
+    const r = regions[n];
+    const p = w3Seen && w3Box;
+    if (!p || p.x >= r.x + r.w || p.x + p.w <= r.x) return r;
+    const top = Math.max(r.y, p.y + p.h);
+    return top < r.y + r.h - 0.05 ? { ...r, y: top, h: r.y + r.h - top } : r;
+  }
+
+  function updateMotion(n) {
+    const m = motion[n], r = motionRegion(n);
+    const vw = video.videoWidth, vh = video.videoHeight;
+    mctx.drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, MOTION_W, MOTION_H);
+    const px = mctx.getImageData(0, 0, MOTION_W, MOTION_H).data; // throws if cross-origin
+    const cur = new Float32Array(MOTION_W * MOTION_H);
+    for (let i = 0; i < cur.length; i++) cur[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+    const key = [r.x, r.y, r.w, r.h].map((v) => v.toFixed(3)).join();
+    if (m.prev && m.key === key) {
+      let changed = 0;
+      for (let i = 0; i < cur.length; i++) if (Math.abs(cur[i] - m.prev[i]) > MOTION_PIXEL_DELTA) changed++;
+      m.frac = changed / cur.length;
+      const moved = m.frac > MOTION_FRACTION;
+      m.hits = moved ? m.hits + 1 : 0;
+      m.misses = moved ? 0 : m.misses + 1;
+      if (m.hits >= MOTION_HITS) m.moving = true;
+      if (m.misses >= MOTION_MISSES) m.moving = false;
+    }
+    m.prev = cur; m.key = key;
+  }
+
+  function autoPlayCheck() {
+    if (!host || !regions || regions.autoPlay === false || !video?.videoWidth) return;
+    if (!regions[1] || !regions[2]) return;
+    try { updateMotion(1); updateMotion(2); }
+    catch (e) { playStatus = 'Cannot read video pixels on this page'; updateButtons(); return; }
+    const m1 = motion[1].moving, m2 = motion[2].moving;
+    lastPlayState = `${+m1}${+m2}`;
+    const pct = (n) => (motion[n].frac * 100).toFixed(1) + '%';
+    playStatus = `Window 1 ${m1 ? 'playing' : 'frozen'} (${pct(1)} changing), ` +
+                 `Window 2 ${m2 ? 'playing' : 'frozen'} (${pct(2)} changing)` +
+                 (playHold !== null ? ' - paused: you picked a view' : '');
+    updateButtons();
+    if (cal || showGuides) return;
+    if (playHold !== null) {
+      if (lastPlayState === playHold) return; // keep the user's choice until things change
+      playHold = null;
+    }
+    const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : 0;
+    if (active === 3 && autoSwitched !== null) { autoSwitched = want; return; } // go there when the popup leaves
+    if (active !== want) { active = want; applyZoom(); }
+  }
+
+  // ---- "1 + 2": Window 1 left, Window 2 right, each as big as fits ----
+  // One <video> can only be zoomed to one spot, so we hide it and draw both
+  // windows onto a canvas every frame. The canvas sits right after the video
+  // in the page so Twitch's controls and our overlays stay on top of it.
+  function updateBoth() {
+    cancelAnimationFrame(bothRaf);
+    const show = active === BOTH && video?.videoWidth && regions[1] && regions[2];
+    if (!show) { bothCanvas?.remove(); bothCanvas = null; return; }
+    if (!bothCanvas) {
+      bothCanvas = document.createElement('canvas');
+      bothCanvas.className = 'tsz-both';
+      video.insertAdjacentElement('afterend', bothCanvas);
+    }
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const src = [regions[1], regions[2]].map((r) => ({ sx: r.x * vw, sy: r.y * vh, sw: r.w * vw, sh: r.h * vh }));
+    const pr = visibleBox();
+    const op = (bothCanvas.offsetParent || host).getBoundingClientRect();
+    Object.assign(bothCanvas.style, {
+      left: pr.left - op.left + 'px', top: pr.top - op.top + 'px',
+      width: pr.width + 'px', height: pr.height + 'px',
+    });
+    const dpr = window.devicePixelRatio || 1;
+    const CW = Math.round(pr.width * dpr), CH = Math.round(pr.height * dpr);
+    bothCanvas.width = CW; bothCanvas.height = CH;
+    // Fit each window into half the width (minus a small gap), same scale for both.
+    const gap = 8 * dpr, halfW = (CW - gap) / 2;
+    const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, CH / s.sh)));
+    const dst = src.map((s, i) => {
+      const w = s.sw * k, h = s.sh * k;
+      const x = i === 0 ? halfW - w : halfW + gap;   // hug the centre gap
+      return { x, y: (CH - h) / 2, w, h };
+    });
+    const ctx = bothCanvas.getContext('2d');
+    const draw = () => {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, CW, CH);
+      src.forEach((s, i) => ctx.drawImage(video, s.sx, s.sy, s.sw, s.sh, dst[i].x, dst[i].y, dst[i].w, dst[i].h));
+      bothRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  // ---- Popup overlay: live copy of Window 3 in the top-right corner while ----
+  // ---- zoomed on another window, same share of the screen as on stream.   ----
+  function updatePopup() {
+    if (!popupCanvas) return;
+    cancelAnimationFrame(popupRaf);
+    const r = w3Box;
+    const show = !!(regions.popupOn !== false && w3Seen && r && active && active !== 3 && video.videoWidth);
+    popupCanvas.hidden = !show;
+    if (!show) return;
+
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const sx = r.x * vw, sy = r.y * vh, sw = r.w * vw, sh = r.h * vh;
+    const pr = visibleBox(), hr = host.getBoundingClientRect();
+    const k = Math.min(pr.width / vw, pr.height / vh); // the whole stream's scale on this screen
+    const w = sw * k, h = sh * k;
+    Object.assign(popupCanvas.style, {
+      width: w + 'px', height: h + 'px',
+      left: pr.left - hr.left + pr.width - w + 'px',
+      top: pr.top - hr.top + 'px',
+    });
+    const dpr = window.devicePixelRatio || 1;
+    popupCanvas.width = Math.round(w * dpr);
+    popupCanvas.height = Math.round(h * dpr);
+    const ctx = popupCanvas.getContext('2d');
+    const draw = () => {
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, popupCanvas.width, popupCanvas.height);
+      popupRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  async function select(n, { fullscreen = true } = {}) {
+    if (cal) endCalibrate();
+    active = (n === active) ? 0 : n;
+    autoSwitched = null;
+    w3Dismissed = w3Seen; playHold = lastPlayState;
+    applyZoom();
+    if (active && fullscreen && !document.fullscreenElement) {
+      // Use Twitch's own fullscreen button so its player layout resizes
+      // properly (fullscreening our host element left the inner containers
+      // at their old size, so the zoom sat at the top and got clipped).
+      const twitchFs = host.querySelector('button[data-a-target="player-fullscreen-button"]') ||
+                       document.querySelector('button[data-a-target="player-fullscreen-button"]');
+      weEnteredFs = true;
+      if (twitchFs) {
+        twitchFs.click();
+      } else {
+        try { await host.requestFullscreen(); }
+        catch (e) { weEnteredFs = false; /* zoom still applies */ }
+      }
+    }
+  }
+
+  // The Auto stream->3 button has two saved settings: one for the full stream
+  // (default off) and one for 1 + 2 mode (default on). While in 1 + 2 the
+  // button shows and changes the 1 + 2 one.
+  const inBoth = () => active === BOTH || (active === 3 && autoSwitched === BOTH);
+  const autoStreamShown = () => inBoth() ? regions.autoSwitchBoth !== false : regions.autoSwitch0 === true;
+
+  function updateButtons() {
+    if (!bar) return;
+    bar.querySelectorAll('[data-win]').forEach((b) =>
+      b.classList.toggle('tsz-on', Number(b.dataset.win) === active));
+    bar.querySelector('[data-act="meter"]')?.classList.toggle('tsz-on', regions.meterOn !== false);
+    bar.querySelector('[data-act="streamer"]')?.classList.toggle('tsz-on', regions.streamerOn !== false);
+    bar.querySelector('[data-act="popup"]')?.classList.toggle('tsz-on', regions.popupOn !== false);
+    const ap = bar.querySelector('[data-act="autoplay"]');
+    if (ap) {
+      const on = regions.autoPlay !== false;
+      ap.classList.toggle('tsz-on', on);
+      ap.title = 'Zoom whichever of Window 1 / 2 is playing; full stream when both or neither are. ' +
+        'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off');
+    }
+    bar.querySelector('[data-act="auto123"]')?.classList.toggle('tsz-on', regions.autoSwitch1 === true && regions.autoSwitch2 === true);
+    bar.querySelector('[data-act="guides"]')?.classList.toggle('tsz-on', showGuides);
+    [['auto3', 'zoomed on Window 2', regions.autoSwitch2 === true],
+     ['auto13', 'zoomed on Window 1', regions.autoSwitch1 === true],
+     ['auto03', inBoth() ? 'in 1 + 2 mode' : 'watching the full stream', autoStreamShown()]]
+      .forEach(([act, from, on]) => {
+        const btn = bar.querySelector(`[data-act="${act}"]`);
+        if (!btn) return;
+        btn.classList.toggle('tsz-on', on);
+        btn.querySelector('.tsz-dot').classList.toggle('tsz-dot-seen', on && w3Seen);
+        btn.title = `When ${from}, switch to Window 3 when it appears (and back when it leaves). ` +
+          (!on ? 'Off' : w3Error || w3Status || 'Checking...');
+      });
+  }
+
+  // ---- Calibration: drag a box over the video to define window N ----
+  const calLabel = (n) => n === 'num1' ? 'the LEFT vote number'
+    : n === 'num2' ? 'the RIGHT vote number'
+    : n === 'streamer' ? 'the streamer' : 'window ' + n;
+
+  // `next`: calibrate another region straight after this one (used for num1 -> num2).
+  function startCalibrate(n, next) {
+    active = 0;
+    applyZoom();
+    cal = document.createElement('div');
+    cal.className = 'tsz-cal';
+    cal.innerHTML = `<div class="tsz-cal-hint">Drag a box around ${calLabel(n)} &middot; Esc to cancel</div>`;
+    const box = document.createElement('div');
+    box.className = 'tsz-cal-box';
+    box.hidden = true;
+    cal.appendChild(box);
+    host.appendChild(cal);
+
+    let start = null;
+    const hr = () => host.getBoundingClientRect();
+    swallow(cal);
+    cal.addEventListener('pointerdown', (e) => {
+      start = { x: e.clientX, y: e.clientY };
+      cal.setPointerCapture(e.pointerId);
+      box.hidden = false;
+      draw(e);
+    });
+    cal.addEventListener('pointermove', (e) => start && draw(e));
+    cal.addEventListener('pointerup', (e) => {
+      if (!start) return;
+      const vr = video.getBoundingClientRect();
+      const c = contentBox(vr.width, vr.height);
+      const clamp = (v) => Math.min(1, Math.max(0, v));
+      const x1 = clamp((Math.min(start.x, e.clientX) - vr.left - c.x) / c.w);
+      const y1 = clamp((Math.min(start.y, e.clientY) - vr.top - c.y) / c.h);
+      const x2 = clamp((Math.max(start.x, e.clientX) - vr.left - c.x) / c.w);
+      const y2 = clamp((Math.max(start.y, e.clientY) - vr.top - c.y) / c.h);
+      start = null;
+      if (x2 - x1 < 0.01 || y2 - y1 < 0.01) { box.hidden = true; return; } // too small, retry
+      regions[n] = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+      regions.custom = { ...regions.custom, [n]: true };
+      saveRegions();
+      endCalibrate();
+      applyZoom(); // refresh outlines
+      if (next) startCalibrate(next);
+    });
+    function draw(e) {
+      const r = hr();
+      box.style.left = Math.min(start.x, e.clientX) - r.left + 'px';
+      box.style.top = Math.min(start.y, e.clientY) - r.top + 'px';
+      box.style.width = Math.abs(e.clientX - start.x) + 'px';
+      box.style.height = Math.abs(e.clientY - start.y) + 'px';
+    }
+  }
+  function endCalibrate() { cal?.remove(); cal = null; }
+
+  // Stop Twitch's player from treating our clicks as pause / fullscreen toggles.
+  function swallow(el) {
+    ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']
+      .forEach((t) => el.addEventListener(t, (e) => e.stopPropagation()));
+  }
+
+  const AUTO_KEYS = { auto03: 'autoSwitch0', auto13: 'autoSwitch1', auto3: 'autoSwitch2' };
+
+  function buildBar() {
+    bar = document.createElement('div');
+    bar.className = 'tsz-bar';
+    bar.innerHTML = `
+      <button data-win="1" title="Fullscreen window 1 (Alt+1). Shift-click: zoom without fullscreen">Window 1</button>
+      <button data-win="2" title="Fullscreen window 2 (Alt+2). Shift-click: zoom without fullscreen">Window 2</button>
+      <button data-win="3" title="Fullscreen window 3 (Alt+3). Shift-click: zoom without fullscreen">Window 3</button>
+      <button data-win="12" title="Window 1 and Window 2 side by side, as big as they fit (Alt+4). Shift-click: without fullscreen">1 + 2</button>
+      <button data-act="reset" title="Back to full stream (Alt+0)">Full stream</button>
+      <button data-act="meter" title="Show the two vote numbers at the bottom while zoomed">Votes</button>
+      <button data-act="streamer" title="Show the streamer bottom-left while zoomed">Streamer</button>
+      <button data-act="popup" title="While zoomed on Window 1 or 2, show the top-right popup (Window 3) in the top-right corner when it appears">Popup</button>
+      <button data-act="autoplay">Auto play</button>
+      <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
+      <button data-act="auto13">Auto 1→3 <span class="tsz-dot"></span></button>
+      <button data-act="auto123" title="Turn Auto 1→3 and Auto 2→3 on or off together">Both</button>
+      <button data-act="auto3">Auto 2→3 <span class="tsz-dot"></span></button>
+      <span class="tsz-sep"></span>
+      <button data-set="1" title="Draw window 1's area">Set 1</button>
+      <button data-set="2" title="Draw window 2's area">Set 2</button>
+      <button data-set="3" title="Draw window 3's area">Set 3</button>
+      <button data-set="votes" title="Draw boxes around the left then right vote number">Set votes</button>
+      <button data-set="streamer" title="Draw a box around the streamer">Set streamer</button>
+      <button data-act="guides" title="Outline every saved area on the full stream so you can check they line up">Show boxes</button>
+      <button data-act="defaults" title="Restore default areas for this channel">Defaults</button>`;
+    swallow(bar);
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.win) select(Number(b.dataset.win), { fullscreen: !e.shiftKey });
+      else if (b.dataset.set === 'votes') startCalibrate('num1', 'num2');
+      else if (b.dataset.set === 'streamer') startCalibrate('streamer');
+      else if (b.dataset.set) startCalibrate(Number(b.dataset.set));
+      else if (b.dataset.act === 'streamer') {
+        regions.streamerOn = regions.streamerOn === false;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'meter') {
+        regions.meterOn = regions.meterOn === false;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'popup') {
+        regions.popupOn = regions.popupOn === false;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'autoplay') {
+        regions.autoPlay = regions.autoPlay === false;
+        playHold = null;
+        saveRegions();
+        updateButtons();
+      }
+      else if (b.dataset.act === 'auto123') {
+        const on = !(regions.autoSwitch1 === true && regions.autoSwitch2 === true);
+        regions.autoSwitch1 = regions.autoSwitch2 = on;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'auto03' && inBoth()) {
+        regions.autoSwitchBoth = regions.autoSwitchBoth === false; // remembered for 1 + 2 mode
+        saveRegions();
+        applyZoom();
+      }
+      else if (AUTO_KEYS[b.dataset.act]) {
+        const k = AUTO_KEYS[b.dataset.act];
+        regions[k] = regions[k] !== true;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'guides') {
+        showGuides = !showGuides;
+        if (showGuides) active = 0; // outlines are drawn on the full stream
+        applyZoom();
+      }
+      else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; applyZoom(); }
+      else if (b.dataset.act === 'defaults') {
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, settingsVersion: regions.settingsVersion, custom: {} };
+        saveRegions();
+        applyZoom();
+      }
+    });
+    host.appendChild(bar);
+    meterCanvas = document.createElement('canvas');
+    meterCanvas.className = 'tsz-meter';
+    meterCanvas.hidden = true;
+    host.appendChild(meterCanvas);
+    streamerCanvas = document.createElement('canvas');
+    streamerCanvas.className = 'tsz-streamer';
+    streamerCanvas.hidden = true;
+    host.appendChild(streamerCanvas);
+    popupCanvas = document.createElement('canvas');
+    popupCanvas.className = 'tsz-popup';
+    popupCanvas.hidden = true;
+    host.appendChild(popupCanvas);
+    guidesEl = document.createElement('div');
+    guidesEl.className = 'tsz-guides';
+    guidesEl.hidden = true;
+    host.appendChild(guidesEl);
+  }
+
+  // Show the toolbar on mouse movement, hide it fully after 2.5 s idle.
+  let barTimer = 0;
+  function revealBar() {
+    if (!host) return;
+    host.classList.add('tsz-show');
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => host?.classList.remove('tsz-show'), 2500);
+  }
+
+  function detach() {
+    host?.removeEventListener('mousemove', revealBar);
+    host?.classList.remove('tsz-show');
+    if (video) { video.style.transform = ''; video.style.clipPath = ''; }
+    host?.classList.remove('tsz-host', 'tsz-zoomed');
+    bar?.remove();
+    cancelAnimationFrame(meterRaf);
+    meterCanvas?.remove();
+    meterCanvas = null;
+    cancelAnimationFrame(streamerRaf);
+    streamerCanvas?.remove();
+    streamerCanvas = null;
+    cancelAnimationFrame(popupRaf);
+    popupCanvas?.remove();
+    popupCanvas = null;
+    cancelAnimationFrame(bothRaf);
+    bothCanvas?.remove();
+    bothCanvas = null;
+    guidesEl?.remove();
+    guidesEl = null;
+    endCalibrate();
+    resizeObs?.disconnect();
+    video = host = bar = null;
+  }
+
+  async function tick() {
+    const ch = channelFromPath();
+    if (ch !== channel) {
+      channel = ch;
+      active = 0;
+      await loadRegions(ch);
+    }
+    const found = findPlayer();
+    if (!found) { if (host) detach(); return; }
+    if (found.v === video && found.p === host && host.contains(bar)) return;
+
+    detach();
+    video = found.v;
+    host = found.p;
+    host.classList.add('tsz-host');
+    host.addEventListener('mousemove', revealBar);
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    buildBar();
+    video.addEventListener('loadedmetadata', applyZoom);
+    resizeObs = new ResizeObserver(() => applyZoom());
+    resizeObs.observe(host);
+    applyZoom();
+  }
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && weEnteredFs) {
+      weEnteredFs = false;
+      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState;
+    }
+    applyZoom();
+    // Layout keeps settling after the fullscreen switch; re-centre a few times.
+    [100, 300, 800].forEach((ms) => setTimeout(applyZoom, ms));
+  });
+  window.addEventListener('resize', () => applyZoom());
+
+  document.addEventListener('keydown', (e) => {
+    if (!host || !e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const m = /^Digit([1234])$/.exec(e.code);
+    if (m) {
+      e.preventDefault();
+      select(m[1] === '4' ? BOTH : Number(m[1]));
+    } else if (e.code === 'Digit0') {
+      e.preventDefault();
+      active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState;
+      applyZoom();
+    }
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cal) endCalibrate();
+  }, true);
+
+  // Twitch is a single-page app: keep re-checking for the player / channel.
+  // When the extension is reloaded/updated, Chrome leaves this old copy running
+  // in open tabs next to the new one. Detect that and shut this copy down.
+  const timers = [];
+  function alive() {
+    if (chrome.runtime?.id) return true;
+    timers.forEach(clearInterval);
+    active = 0;
+    detach();
+    return false;
+  }
+  tick();
+  timers.push(setInterval(() => alive() && tick(), 1000));
+  timers.push(setInterval(() => alive() && autoCheck(), 400));
+  timers.push(setInterval(() => alive() && autoPlayCheck(), 400));
+})();

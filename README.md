@@ -1,0 +1,65 @@
+# Twitch Sub-Window Zoom
+
+Fullscreens one of the small picture-in-picture windows inside a Twitch stream
+(built for MurderCrumpet's two-contestant layout, works on any channel).
+
+The windows are part of the streamer's single video, so this zooms + crops the
+video rather than opening a separate feed. Set quality to **Source** for the
+sharpest result.
+
+Works in Chrome, Edge, Brave and Opera (not Firefox). It only runs on
+twitch.tv, only stores its own settings, and sends nothing anywhere.
+
+## Install
+1. Download the latest `twitch-subwindow-zoom-vX.Y.Z.zip` from
+   [Releases](../../releases/latest) and unzip it somewhere you'll keep it
+   (the browser loads the extension from that folder).
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on
+   **Developer mode**.
+3. Click **Load unpacked** and pick the unzipped `twitch-subwindow-zoom` folder
+   (the one containing `manifest.json`).
+4. Reload your Twitch tab.
+
+Chrome may warn about developer-mode extensions at startup — that's normal for
+extensions installed this way.
+
+### Updating
+Download the new zip, unzip it over the old folder, click the reload ↻ icon on
+the extension in `chrome://extensions`, then reload the Twitch tab.
+
+## Use
+Move the mouse over the player — a toolbar appears at the top centre and hides
+itself after 2.5 s without movement.
+
+| Control | Action |
+|---|---|
+| **Window 1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = top-right video. Shift-click = zoom without fullscreen. Click again to toggle off. |
+| **1 + 2** (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Vote numbers / streamer / popup overlays still show. |
+| **Full stream** (Alt+0) | Back to normal view |
+| **Set 1 / 2 / 3** | Drag a box over the video to define that window's area (saved per channel) |
+| **Votes** | Toggle a live copy of the two vote numbers at the bottom (above Twitch's scrub bar) while zoomed. On by default. |
+| **Set votes** | Drag a box around the left vote number, then the right one, if the copy shows the wrong spot |
+| **Streamer** | Toggle a live copy of the streamer (bottom-left of the stream) in the bottom-left corner while zoomed. On by default. |
+| **Set streamer** | Drag a box around the streamer if the copy is off |
+| **Popup** | While zoomed on Window 1 or 2, show a live copy of the top-right popup (Window 3) in the top-right corner when it appears — same share of the screen as on stream. Only shows on a view that isn't set to auto-switch. On by default. |
+| **Auto 2→3** | When zoomed on Window 2, switch to (zoom into) Window 3 when it appears and back when it leaves. The dot turns green when Window 3 is detected; hover the button for what it sees. On by default. |
+| **Auto 1→3** | Same, but from Window 1. On by default. |
+| **Both** | Turns Auto 1→3 and Auto 2→3 on or off together. |
+| **Auto play** | Watches Windows 1 and 2: zooms whichever one is playing while the other is frozen; full stream when both or neither are playing. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
+| **Auto stream→3** | Same, but from the full (unzoomed) stream. Off by default. In **1 + 2** mode the button controls a separate, remembered setting for 1 + 2 (on by default). |
+| **Show boxes** | Outline + label every saved area on the full stream so you can check they line up. Click again to hide. |
+| **Defaults** | Restore built-in areas |
+
+Leaving fullscreen (Esc) returns to the normal view.
+
+Window 3 (the top-right popup) comes in several sizes; its box is detected
+automatically by finding where it covers the black bar along the top of
+Window 2's frame. If you pick a view yourself while the popup is up, the
+auto-switches stand down until it goes away.
+
+
+If the streamer changes their layout, or the default boxes are a bit off, use
+**Set 1 / Set 2** once — it's remembered.
+
+Window 3's box reaches a little below the popup so the "X just gifted N subs!"
+line is included, and is widened for narrow popups so that line isn't cut off.
