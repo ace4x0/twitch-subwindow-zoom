@@ -50,7 +50,7 @@ a **1 + 2** button. Shift-click either to zoom without going fullscreen.
 | **Auto 1→3** | Same, but from Window 1. On by default. |
 | **Both** | Turns Auto 1→3 and Auto 2→3 on or off together. |
 | **Auto play** | Watches Windows 1 and 2: zooms whichever one is playing while the other is frozen; full stream when both or neither are playing. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
-| **Auto stream→3** | Same, but from the full (unzoomed) stream. Off by default. In **1 + 2** mode the button controls a separate, remembered setting for 1 + 2 (on by default). |
+| **Auto stream→3** | Same, but from the full (unzoomed) stream. Off by default. In **1 + 2** mode, and on the full stream while **Auto play** is on, the button controls separate remembered settings for those (both on by default). |
 | **Show boxes** | Outline + label every saved area on the full stream so you can check they line up. Click again to hide. |
 | **Defaults** | Restore built-in areas |
 

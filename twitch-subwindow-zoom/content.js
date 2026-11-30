@@ -350,7 +350,9 @@
       ? `Window 3 ${w3Seen ? 'detected' : 'appearing'}: x ${d.left.toFixed(3)} to ${d.right.toFixed(3)}`
       : `Window 3 not detected (${Math.round(d.frac * 100)}% of window 2's top bar covered)`;
 
-    const from0 = ((active === 0 && auto0) || (active === BOTH && autoBoth)) && !cal && !showGuides; // not while drawing/checking boxes
+    // Full stream: with Auto play on it has its own setting (default on), else the normal one.
+    const autoFull = autoPlayOn() ? regions.autoSwitchPlay !== false : auto0;
+    const from0 = ((active === 0 && autoFull) || (active === BOTH && autoBoth)) && !cal && !showGuides; // not while drawing/checking boxes
     if (w3Seen && !w3Dismissed && ((active === 2 && auto2) || (active === 1 && auto1) || from0)) {
       autoSwitched = active; active = 3; applyZoom();
     } else if (active === 3 && autoSwitched !== null && !w3Seen) {
@@ -529,7 +531,11 @@
   // (default off) and one for 1 + 2 mode (default on). While in 1 + 2 the
   // button shows and changes the 1 + 2 one.
   const inBoth = () => active === BOTH || (active === 3 && autoSwitched === BOTH);
-  const autoStreamShown = () => inBoth() ? regions.autoSwitchBoth !== false : regions.autoSwitch0 === true;
+  // ...and a third for the full stream while Auto play is on (default on).
+  const autoPlayOn = () => regions.autoPlay !== false;
+  const autoStreamShown = () => inBoth() ? regions.autoSwitchBoth !== false
+    : autoPlayOn() ? regions.autoSwitchPlay !== false
+    : regions.autoSwitch0 === true;
 
   function updateButtons() {
     if (!bar) return;
@@ -549,7 +555,7 @@
     bar.querySelector('[data-act="guides"]')?.classList.toggle('tsz-on', showGuides);
     [['auto3', 'zoomed on Window 2', regions.autoSwitch2 === true],
      ['auto13', 'zoomed on Window 1', regions.autoSwitch1 === true],
-     ['auto03', inBoth() ? 'in 1 + 2 mode' : 'watching the full stream', autoStreamShown()]]
+     ['auto03', inBoth() ? 'in 1 + 2 mode' : autoPlayOn() ? 'on the full stream with Auto play on' : 'watching the full stream', autoStreamShown()]]
       .forEach(([act, from, on]) => {
         const btn = bar.querySelector(`[data-act="${act}"]`);
         if (!btn) return;
@@ -684,6 +690,11 @@
         saveRegions();
         applyZoom();
       }
+      else if (b.dataset.act === 'auto03' && !inBoth() && autoPlayOn()) {
+        regions.autoSwitchPlay = regions.autoSwitchPlay === false; // remembered for Auto play
+        saveRegions();
+        applyZoom();
+      }
       else if (b.dataset.act === 'auto03' && inBoth()) {
         regions.autoSwitchBoth = regions.autoSwitchBoth === false; // remembered for 1 + 2 mode
         saveRegions();
@@ -702,7 +713,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
