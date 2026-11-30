@@ -1,11 +1,14 @@
-// Shows "OFF" on the extension's toolbar icon while it's switched off.
-const show = (on) => {
-  chrome.action.setBadgeText({ text: on === false ? 'OFF' : '' });
+// Badge on the toolbar icon: "OFF" when switched off on both sites,
+// "TW" / "YT" when it's only on for one of them.
+const show = (g) => {
+  const tw = g.enabled !== false, yt = g.enabledYouTube !== false;
+  const text = tw && yt ? '' : tw ? 'TW' : yt ? 'YT' : 'OFF';
+  chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color: '#777' });
 };
-const refresh = () => chrome.storage.local.get('enabled').then((g) => show(g.enabled));
+const refresh = () => chrome.storage.local.get(['enabled', 'enabledYouTube']).then(show);
 chrome.runtime.onStartup.addListener(refresh);
 chrome.runtime.onInstalled.addListener(refresh);
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area === 'local' && ch.enabled) show(ch.enabled.newValue);
+  if (area === 'local' && (ch.enabled || ch.enabledYouTube)) refresh();
 });

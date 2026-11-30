@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Twitch Sub-Window Zoom",
-  "version": "1.32.0",
-  "description": "Fullscreen a picture-in-picture window inside a Twitch stream (e.g. the two contestant windows on MurderCrumpet).",
+  "version": "1.33.0",
+  "description": "Fullscreen a picture-in-picture window inside a Twitch stream or YouTube video (e.g. the two contestant windows on MurderCrumpet).",
   "permissions": [
     "storage"
   ],
@@ -16,7 +16,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.twitch.tv/*"
+        "https://www.twitch.tv/*",
+        "https://www.youtube.com/*"
       ],
       "js": [
         "vote-reader.js",

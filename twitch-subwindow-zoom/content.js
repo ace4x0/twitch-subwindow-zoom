@@ -44,7 +44,11 @@
   let w3Seen = false, w3Hits = 0, w3Misses = 0, w3Error = '';
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const channelFromPath = () => (location.pathname.split('/')[1] || '').toLowerCase();
+  // Runs on Twitch (live + VODs) and YouTube (MurderCrumpet's uploads).
+  const SITE = /(^|\.)youtube\.com$/.test(location.hostname) ? 'youtube' : 'twitch';
+  const ENABLE_KEY = SITE === 'youtube' ? 'enabledYouTube' : 'enabled';
+  // Settings are kept per Twitch channel; all of YouTube shares one set.
+  const channelFromPath = () => SITE === 'youtube' ? 'youtube' : (location.pathname.split('/')[1] || '').toLowerCase();
   const key = (ch) => 'regions:' + ch;
 
   const AREA_KEYS = ['1', '2', '3', 'num1', 'num2', 'streamer', 'name1', 'name2'];
@@ -75,6 +79,12 @@
   const saveRegions = () => chrome.storage.sync.set({ [key(channel)]: regions });
 
   function findPlayer() {
+    if (SITE === 'youtube') {
+      // Only the main player on a watch / live page (not hover previews or Shorts).
+      if (!/^\/(watch|live\/)/.test(location.pathname)) return null;
+      const v = document.querySelector('#movie_player video.html5-main-video');
+      return v ? { v, p: v.closest('#movie_player') } : null;
+    }
     const v = document.querySelector('[data-a-target="video-player"] video') ||
               document.querySelector('.video-player video');
     if (!v) return null;
@@ -1084,7 +1094,8 @@
       // properly (fullscreening our host element left the inner containers
       // at their old size, so the zoom sat at the top and got clipped).
       const twitchFs = host.querySelector('button[data-a-target="player-fullscreen-button"]') ||
-                       document.querySelector('button[data-a-target="player-fullscreen-button"]');
+                       document.querySelector('button[data-a-target="player-fullscreen-button"]') ||
+                       host.querySelector('.ytp-fullscreen-button');
       weEnteredFs = true;
       if (twitchFs) {
         twitchFs.click();
@@ -1359,7 +1370,7 @@
   // Runs in the capture phase so Twitch doesn't also treat the click as pause.
   function onPlayerClick(e) {
     if (!host || cal) return;
-    if (e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"]')) return;
+    if (e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"], .ytp-chrome-bottom, .ytp-chrome-top, .ytp-popup, .ytp-ce-element, .ytp-ad-module')) return;
     const fw = fullStreamWindowAt(e);
     if (fw) { // full stream: click Window 1 / 2 to zoom + fullscreen it
       e.stopPropagation(); e.preventDefault();
@@ -1611,11 +1622,11 @@
     detach();
   }
   chrome.storage.onChanged.addListener((ch, area) => {
-    if (area === 'local' && ch.enabled && alive()) setEnabled(ch.enabled.newValue !== false);
+    if (area === 'local' && ch[ENABLE_KEY] && alive()) setEnabled(ch[ENABLE_KEY].newValue !== false);
   });
   const on = () => alive() && enabled;
-  chrome.storage.local.get('enabled').then((g) => {
-    enabled = g.enabled !== false;
+  chrome.storage.local.get(ENABLE_KEY).then((g) => {
+    enabled = g[ENABLE_KEY] !== false;
     if (enabled) tick();
   });
   timers.push(setInterval(() => on() && tick(), 1000));

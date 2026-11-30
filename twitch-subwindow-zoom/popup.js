@@ -1,14 +1,16 @@
-const box = document.getElementById('on');
-const show = (on) => {
-  box.checked = on;
-  document.getElementById('lbl').textContent = on ? 'On' : 'Off';
-  document.getElementById('note').textContent = on
-    ? 'Toolbar and zoom are active on Twitch.'
-    : 'Switched off: Twitch looks and works as normal. Your settings are kept.';
+// One switch per site. Off = that site looks and works as normal.
+const SITES = [['tw', 'enabled'], ['yt', 'enabledYouTube']];
+const show = (id, on) => {
+  document.getElementById(id).checked = on;
+  document.getElementById(id + '-state').textContent = on ? 'On' : 'Off';
 };
 document.getElementById('ver').textContent = 'Version ' + chrome.runtime.getManifest().version;
-chrome.storage.local.get('enabled').then((g) => show(g.enabled !== false));
-box.addEventListener('change', () => {
-  show(box.checked);
-  chrome.storage.local.set({ enabled: box.checked });
+chrome.storage.local.get(SITES.map(([, k]) => k)).then((g) => {
+  for (const [id, k] of SITES) show(id, g[k] !== false);
 });
+for (const [id, k] of SITES) {
+  document.getElementById(id).addEventListener('change', (e) => {
+    show(id, e.target.checked);
+    chrome.storage.local.set({ [k]: e.target.checked });
+  });
+}
