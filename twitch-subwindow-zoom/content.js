@@ -241,23 +241,55 @@
 
   // ---- Contestant names: copied from the labels above the frames ----
   // Names are free text in any font, so they are copied as pictures, not read.
-  // Snapshots refresh every check; while the popup covers a label the last
-  // clear copy is kept.
+  // The copy is only replaced when the *letters* change: each check compares
+  // the white text pixels (ignoring the scenery behind, which moves), and a
+  // new name has to be seen twice in a row before it replaces the old one.
+  // While the popup covers a label nothing is compared, so the copy holds.
   const overlaps = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const SIG_W = 320, SIG_H = 80;   // sharp enough to keep the thin white letters (tested on screenshots)
+  const sigCanvas = document.createElement('canvas');
+  sigCanvas.width = SIG_W; sigCanvas.height = SIG_H;
+  const sigCtx = sigCanvas.getContext('2d', { willReadFrequently: true });
+  // Which cells of the label hold white (letter) pixels.
+  function nameSignature(r) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    sigCtx.drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, SIG_W, SIG_H);
+    const d = sigCtx.getImageData(0, 0, SIG_W, SIG_H).data, sig = new Uint8Array(SIG_W * SIG_H);
+    for (let i = 0; i < sig.length; i++) {
+      const R_ = d[i * 4], G = d[i * 4 + 1], B = d[i * 4 + 2], mx = Math.max(R_, G, B), mn = Math.min(R_, G, B);
+      sig[i] = mx > 225 && (mx - mn) < 0.12 * mx ? 1 : 0;
+    }
+    return sig;
+  }
+  function sigDiff(a, b) {
+    let both = 0, either = 0;
+    for (let i = 0; i < a.length; i++) { if (a[i] || b[i]) either++; if (a[i] && b[i]) both++; }
+    return either ? 1 - both / either : 0;
+  }
+  function captureName(n, r) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    let c = nameCache[n];
+    if (!c) c = nameCache[n] = document.createElement('canvas');
+    const w = Math.round(r.w * vw), h = Math.round(r.h * vh);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    c.getContext('2d').drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, w, h);
+    c.fresh = true;
+    c.region = r;
+  }
   function updateNameCache() {
     if (!video?.videoWidth || !layoutOK) return;
-    const vw = video.videoWidth, vh = video.videoHeight;
+    let changed = false;
     for (const n of [1, 2]) {
       const r = R('name' + n);
       if (!r || (w3Seen && overlaps(r, w3Box))) continue;
-      let c = nameCache[n];
-      if (!c) c = nameCache[n] = document.createElement('canvas');
-      const w = Math.round(r.w * vw), h = Math.round(r.h * vh);
-      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-      c.getContext('2d').drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, w, h);
-      c.fresh = true;
+      const c = nameCache[n], sig = nameSignature(r);
+      const moved = !c || !c.region || ['x', 'y', 'w', 'h'].some((k) => Math.abs(c.region[k] - r[k]) > 0.002);
+      if (moved) { captureName(n, r); nameCache[n].sig = sig; nameCache[n].pending = 0; changed = true; continue; }
+      if (sigDiff(sig, c.sig) > 0.5) {   // same name: <=0.20, different names: >=0.83 on screenshots
+        if (++c.pending >= 2) { captureName(n, r); c.sig = sig; c.pending = 0; changed = true; }
+      } else c.pending = 0;
     }
-    drawNameOverlay();
+    if (changed) drawNameOverlay();
   }
   // Zoomed into Window 1 / 2: that contestant's name, top-left.
   function drawNameOverlay() {
