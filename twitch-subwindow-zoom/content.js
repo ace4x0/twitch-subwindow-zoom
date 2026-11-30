@@ -322,6 +322,10 @@
     xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
     const k = xs.length, bx0 = xs[Math.floor(k * 0.05)], bx1 = xs[Math.floor(k * 0.95)];
     const by0 = ys[Math.floor(k * 0.05)], by1 = ys[Math.floor(k * 0.95)], bh = by1 - by0 + 1;
+    // The badge is a compact, roughly square block of colour; scattered
+    // red / blue pixels (a popup sliding over the label) are not.
+    const bw = bx1 - bx0 + 1, fill = (k * 0.9) / (bw * bh);
+    if (bw / bh < 0.5 || bw / bh > 2 || fill < 0.45 || bh > 0.9 * h || bh < 0.12 * h) return null;
     const ty0 = Math.max(0, Math.round(by0 - 0.2 * bh)), ty1 = Math.min(h, Math.round(by1 + 0.35 * bh));
     let end = -1, gap = 0, started = false;
     for (let x = Math.round(bx1 + 0.15 * bh); x < w; x++) {
@@ -364,10 +368,14 @@
     let changed = false;
     for (const n of [1, 2]) {
       const r = R('name' + n);
-      if (!r || (w3Seen && overlaps(r, w3Box))) continue;
+      // Skip while a popup covers (or is coming in over) the label.
+      if (!r || ((w3Seen || w3Hits > 0) && overlaps(r, w3Box || R(3)))) continue;
       const c = nameCache[n], sig = nameSignature(r);
       const moved = !c || !c.region || ['x', 'y', 'w', 'h'].some((k) => Math.abs(c.region[k] - r[k]) > 0.002);
-      if (moved) { captureName(n, r); nameCache[n].sig = sig; nameCache[n].pending = 0; changed = true; continue; }
+      if (moved) {   // label moved: a new copy, but it must show the badge (except the very first)
+        if (captureName(n, r, !!c)) { nameCache[n].sig = sig; nameCache[n].pending = 0; changed = true; }
+        continue;
+      }
       if (sigDiff(sig, c.sig) > 0.5) {   // same name: <=0.20, different names: >=0.83 on screenshots
         if (++c.pending >= 2 && captureName(n, r, true)) { c.sig = sig; c.pending = 0; changed = true; }
       } else c.pending = 0;
