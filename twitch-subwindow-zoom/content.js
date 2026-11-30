@@ -123,6 +123,9 @@
     try { toP = viewPieces(to); } catch (e) { toP = null; }
     if (from !== to && fromP && toP && transitionMode() !== 'off' && !cal && !showGuides && !document.hidden) {
       startTransition(fromP, toP);
+    } else if (from === to && to === 3 && !trans && fromP && toP && transitionMode() !== 'off' && !cal && !showGuides &&
+               sourceMoved(fromP, toP)) {
+      startTransition(fromP, toP);   // Window 3 grew (a narrow alert replaced by a full popup): glide out
     } else if (trans && from === to && toP) {
       trans.toP = toP;   // same view, new geometry (player resized, popup grew): aim there
     } else if (from !== to) {
@@ -1324,6 +1327,11 @@
   }
   const lerpRect = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  // The video area shown changed (not just the player size).
+  const sourceMoved = (A, B) => A.length !== B.length || A.some((p, i) => {
+    const q = B[i].s, tol = 0.01 * video.videoWidth;
+    return Math.abs(p.s.sx - q.sx) > tol || Math.abs(p.s.sw - q.sw) > tol || Math.abs(p.s.sy - q.sy) > tol || Math.abs(p.s.sh - q.sh) > tol;
+  });
   const zoomOf = (pieces) => Math.max(...pieces.map((p) => p.d.w / p.s.sw));
 
   function endTransition() {
