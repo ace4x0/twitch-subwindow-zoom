@@ -1056,12 +1056,20 @@
   const MOTION_W = 64, MOTION_H = 36;
   const MOTION_PIXEL_DELTA = 8;     // luma change that counts as "this pixel changed"
   const MOTION_FRACTION = 0.01;     // >1% of pixels changed = moving this check
-  const MOTION_HITS = 2;            // ~0.8 s of movement to call it playing
-  const MOTION_MISSES = 5;          // ~2 s of stillness to call it frozen
+  // Switch speed (toolbar "Speed" button; checks run every 0.4 s):
+  //   hits   = checks of movement to call a window playing
+  //   misses = checks of stillness to call it frozen
+  //   leave  = checks the new view must stay wanted before leaving a zoomed view
+  const SPEEDS = {
+    quick:  { hits: 1, misses: 3, leave: 4,  label: 'Quick' },   // ~0.4 s in, ~1.6 s out
+    normal: { hits: 2, misses: 5, leave: 8,  label: 'Normal' },  // ~0.8 s in, ~3 s out
+    steady: { hits: 4, misses: 8, leave: 15, label: 'Steady' },  // ~1.6 s in, ~6 s out
+  };
+  const SPEED_ORDER = ['quick', 'normal', 'steady'];
+  const speed = () => SPEEDS[regions?.playSpeed] || SPEEDS.normal;
   const DOMINANCE = 4;              // both "moving" but one changes 4x more...
   const FLICKER_MAX = 0.03;         // ...AND the weaker one averages under 3%: it's just flicker
                                     // (a calm but real video was seen at ~16%, flicker ~1-3%)
-  const LEAVE_CHECKS = 8;           // leaving a zoomed window needs the new view wanted ~3 s straight
   let leaveWant = null, leaveCount = 0;
   const mprobe = document.createElement('canvas');
   mprobe.width = MOTION_W; mprobe.height = MOTION_H;
@@ -1094,8 +1102,8 @@
       const moved = m.frac > MOTION_FRACTION;
       m.hits = moved ? m.hits + 1 : 0;
       m.misses = moved ? 0 : m.misses + 1;
-      if (m.hits >= MOTION_HITS) m.moving = true;
-      if (m.misses >= MOTION_MISSES) m.moving = false;
+      if (m.hits >= speed().hits) m.moving = true;
+      if (m.misses >= speed().misses) m.moving = false;
     }
     m.prev = cur; m.key = key;
   }
@@ -1114,7 +1122,7 @@
       `Twitch Sub-Window Zoom ${chrome.runtime.getManifest().version}   (Alt+D to hide)`,
       `layout ${layoutOK ? 'FOUND' : 'not found'}` + (fr ? `  W1 x ${fr[0].x0.toFixed(3)}-${fr[0].x1.toFixed(3)}  W2 x ${fr[1].x0.toFixed(3)}-${fr[1].x1.toFixed(3)}  y ${fr[0].top.toFixed(3)}-${fr[0].bot.toFixed(3)}` : ''),
       `Auto play ${regions.autoPlay === false ? 'OFF' : 'on'}  state ${lastPlayState ?? '-'}  view ${views[active] ?? active}${viewIsAuto ? ' (auto)' : ''}` +
-        (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${LEAVE_CHECKS}` : ''),
+        (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${speed().leave}` : ''),
       'shapes  ' + [1, 2].map((n) => { const sh = autoLayout?.['shape' + n];
         return `W${n} ${sh?.mode || 'wide'}` + (sh?.mode === 'pillar' ? ` ${sh.x0.toFixed(3)}-${sh.x1.toFixed(3)}` : ''); }).join('  '),
       m(1), m(2),
@@ -1156,15 +1164,16 @@
       if (lastPlayState === playHold) return; // keep the user's choice until things change
       playHold = null;
     }
-    const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : 0;
+    // Both playing: full stream, or 1 + 2 if that option is on. Neither: full stream.
+    const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : m1 && m2 && regions.playBoth === true ? BOTH : 0;
     const current = active === 3 && autoSwitched !== null ? autoSwitched : active;
     if (current === want) { leaveWant = null; leaveCount = 0; return; }
     // Zooming in is quick; leaving a zoomed window waits until the new choice
     // has held for ~3 s, so a quiet moment or a blip in the other window
     // doesn't throw you out of a video that's still playing.
-    if ((current === 1 || current === 2) && want !== current) {
+    if ((current === 1 || current === 2 || current === BOTH) && want !== current) {
       if (leaveWant !== want) { leaveWant = want; leaveCount = 0; }
-      if (++leaveCount < LEAVE_CHECKS) return;
+      if (++leaveCount < speed().leave) return;
     }
     leaveWant = null; leaveCount = 0;
     if (active === 3 && autoSwitched !== null) { autoSwitched = want; return; } // go there when the popup leaves
@@ -1320,8 +1329,17 @@
     if (ap) {
       const on = regions.autoPlay !== false;
       ap.classList.toggle('tsz-on', on);
-      setTitle(ap, 'Zoom whichever of Window 1 / 2 is playing; full stream when both or neither are. ' +
+      setTitle(ap, 'Zoom whichever of Window 1 / 2 is playing; ' +
+        (regions.playBoth === true ? '1 + 2 when both are, full stream when neither is. ' : 'full stream when both or neither are. ') +
         'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off'));
+    }
+    const pb = bar.querySelector('[data-act="playboth"]');
+    if (pb) { pb.classList.toggle('tsz-on', regions.playBoth === true); pb.disabled = regions.autoPlay === false; }
+    const ps = bar.querySelector('[data-act="playspeed"]');
+    if (ps) {
+      const t = 'Speed: ' + speed().label;
+      if (ps.textContent !== t) ps.textContent = t;
+      ps.disabled = regions.autoPlay === false;
     }
     bar.querySelector('[data-act="auto123"]')?.classList.toggle('tsz-on', regions.autoSwitch1 === true && regions.autoSwitch2 === true);
     bar.querySelector('[data-act="guides"]')?.classList.toggle('tsz-on', showGuides);
@@ -1416,6 +1434,8 @@
       <button data-act="names" title="Show the contestant's name in Window 1 / 2 and 1 + 2 views">Names</button>
       <button data-act="popup" title="While zoomed on Window 1 or 2, show the top-right popup (Window 3) in the top-right corner when it appears">Popup</button>
       <button data-act="autoplay">Auto play</button>
+      <button data-act="playboth" title="Auto play: when both clips are playing, show 1 + 2 side by side instead of the full stream">Both → 1+2</button>
+      <button data-act="playspeed" title="Auto play: how quickly it switches. Quick suits fast back-and-forth; Steady ignores short blips">Speed: Normal</button>
       <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
       <button data-act="auto13">Auto 1→3 <span class="tsz-dot"></span></button>
       <button data-act="auto123" title="Turn Auto 1→3 and Auto 2→3 on or off together">Both</button>
@@ -1462,6 +1482,17 @@
         saveRegions();
         updateButtons();
       }
+      else if (b.dataset.act === 'playboth') {
+        regions.playBoth = regions.playBoth !== true;
+        saveRegions();
+        updateButtons();
+      }
+      else if (b.dataset.act === 'playspeed') {
+        const i = SPEED_ORDER.indexOf(regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal');
+        regions.playSpeed = SPEED_ORDER[(i + 1) % SPEED_ORDER.length];
+        saveRegions();
+        updateButtons();
+      }
       else if (b.dataset.act === 'auto123') {
         const on = !(regions.autoSwitch1 === true && regions.autoSwitch2 === true);
         regions.autoSwitch1 = regions.autoSwitch2 = on;
@@ -1491,7 +1522,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }

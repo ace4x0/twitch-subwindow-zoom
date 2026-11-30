@@ -37,6 +37,7 @@
 }
 .tsz-bar button:hover { background: rgba(255, 255, 255, 0.25); }
 .tsz-bar button.tsz-on { background: #9147ff; }
+.tsz-bar button:disabled { opacity: 0.4; cursor: default; }
 .tsz-bar .tsz-sep { width: 1px; background: rgba(255, 255, 255, 0.25); margin: 2px 2px; }
 
 .tsz-cal {
