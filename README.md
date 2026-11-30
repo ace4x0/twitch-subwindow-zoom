@@ -70,6 +70,7 @@ While zoomed into a window, click anywhere on it to go back to the full stream
 | **Auto play** | Watches Windows 1 and 2: zooms whichever one is playing while the other is frozen; full stream when both or neither are playing. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
 | **1+2 when both play** | Auto play option: when both clips are playing, show **1 + 2** side by side instead of the full stream. Off by default. |
 | **Keep zoom on pause** | Auto play option: when both clips are paused, stay on the current view instead of going to the full stream, until a clip plays again. Off by default. |
+| **Transition** | How the picture moves when the view changes. **Zoom** (default): it glides into a window and back out, slides between windows, and splits into 1 + 2. **Fade**: a quick cross-fade. **Off**: an instant cut. Click to cycle. |
 | **Speed** | How quickly Auto play switches: **Quick** (good for fast back-and-forth), **Normal** (default) or **Steady** (ignores short blips). Click to cycle. |
 | **Auto stream→3** | Same, but from the full (unzoomed) stream. Off by default. In **1 + 2** mode, and on the full stream while **Auto play** is on, the button controls separate remembered settings for those (both on by default). |
 | **Show boxes** | Outline + label every saved area on the full stream so you can check they line up. Click again to hide. |
