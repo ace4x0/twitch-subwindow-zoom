@@ -463,6 +463,9 @@
 
   function detectW3() {
     if (!video?.videoWidth) return null;
+    // A vertical video in Window 2 has no black bar above it to check, so
+    // don't guess (a false popup would switch views).
+    if (autoLayout?.shape2?.mode === 'pillar') return { found: false, frac: 0, paused: true };
     const { L, W, H } = grab(BAR_X0, BAR_Y0, BAR_X1, BAR_Y1, 800, 40);
     const covered = [];
     for (let x = 0; x < W; x++) {
@@ -613,6 +616,7 @@
     return {
       frames: [f1, f2],
       1: pic(f1), 2: pic(f2),
+      wide1: pic(f1), wide2: pic(f2),
       num1: { x: f1.x1 - 0.0015 - 0.05, y: f1.bot + 0.014, w: 0.05, h: 0.046 },
       num2: { x: f2.x0 + 0.003, y: f2.bot + 0.014, w: 0.05, h: 0.046 },
       name1: name(f1), name2: name(f2),
@@ -626,9 +630,77 @@
     ['x0', 'x1', 'top', 'bot'].every((k) => Math.abs(f[k] - q[i][k]) < 0.004));
   // Whether the contest layout is on screen; a new layout is adopted once it
   // has been seen twice in a row.
+  // Is a known frame still on screen? A widescreen video leaves black bars
+  // above and below the picture, a vertical one leaves them left and right;
+  // either way the frame is there. A normal scene has neither.
+  function framePresent(f) {
+    const dark = (x0, y0, x1, y1) => {
+      const { L } = grab(x0, y0, x1, y1, 200, 200);
+      let d = 0;
+      for (const v of L) if (v < 28) d++;
+      return d / L.length >= 0.9;
+    };
+    const w = f.x1 - f.x0, mx0 = f.x0 + w * 0.25, mx1 = f.x0 + w * 0.75;   // middle: avoids VIDEO/WINNER tags
+    const tb = dark(mx0, f.top + 0.005, mx1, f.top + 0.03) && dark(mx0, f.bot - 0.03, mx1, f.bot - 0.005);
+    const lr = dark(f.x0 + 0.003, f.top + 0.05, f.x0 + 0.02, f.bot - 0.05) && dark(f.x1 - 0.02, f.top + 0.05, f.x1 - 0.003, f.bot - 0.05);
+    return tb || lr;
+  }
+
+  // Shape of the video inside each frame: vertical videos are pillarboxed
+  // (black down both sides, full frame height). Needs the same answer twice
+  // in a row before switching, so a dark scene can't flip it for one check.
+  function picShape(f) {
+    // skip the top strip of the frame: the VIDEO / WINNER tags sit there
+    const y0 = f.top + 0.045, y1 = f.bot - 0.01;
+    const H = 120, W = Math.max(40, Math.round(H * (f.x1 - f.x0) / (y1 - y0) * video.videoWidth / video.videoHeight));
+    const { L } = grab(f.x0, y0, f.x1, y1, W, H);
+    const colDark = [];
+    for (let x = 0; x < W; x++) {
+      let d = 0;
+      for (let y = 0; y < H; y++) if (L[y * W + x] < 28) d++;
+      colDark.push(d / H >= 0.95);
+    }
+    let a = 0; while (a < W && colDark[a]) a++;
+    let b = W; while (b > a && colDark[b - 1]) b--;
+    if (a >= 0.08 * W && W - b >= 0.08 * W && b - a >= 0.15 * W) {
+      return { mode: 'pillar', x0: f.x0 + (a / W) * (f.x1 - f.x0), x1: f.x0 + (b / W) * (f.x1 - f.x0) };
+    }
+    if (a >= W) return null;              // whole frame black: can't tell, keep what we had
+    return { mode: 'wide' };
+  }
+  const shapeSeen = { 1: null, 2: null };
+  function updateShapes() {
+    if (!autoLayout) return;
+    let changed = false;
+    autoLayout.frames.forEach((f, i) => {
+      const n = i + 1, sh = picShape(f);
+      if (!sh) return;
+      const prev = shapeSeen[n]; shapeSeen[n] = sh;
+      const same = prev && prev.mode === sh.mode &&
+        (sh.mode === 'wide' || (Math.abs(prev.x0 - sh.x0) < 0.004 && Math.abs(prev.x1 - sh.x1) < 0.004));
+      if (!same) return;                  // wait for a second matching look
+      const cur = autoLayout['shape' + n];
+      const differs = !cur || cur.mode !== sh.mode ||
+        (sh.mode === 'pillar' && (Math.abs(cur.x0 - sh.x0) > 0.004 || Math.abs(cur.x1 - sh.x1) > 0.004));
+      if (!differs) return;
+      autoLayout['shape' + n] = sh;
+      autoLayout[n] = sh.mode === 'pillar'
+        ? { x: sh.x0 + 0.0005, y: f.top + 0.002, w: sh.x1 - sh.x0 - 0.001, h: f.bot - f.top - 0.004 }
+        : autoLayout['wide' + n];
+      changed = true;
+    });
+    if (changed) applyZoom();
+  }
+
   function measureLayout() {
     const fr = findFrames();
-    if (!fr) return false;
+    if (!fr) {
+      // Not found as two letterboxed frames, but the known ones may still be
+      // there (e.g. a vertical video fills a frame's height).
+      const keep = !!autoLayout && autoLayout.frames.every(framePresent);
+      if (keep) updateShapes();
+      return keep;
+    }
     if (!autoLayout || !sameFrames(fr, autoLayout.frames)) {
       if (sameFrames(fr, pendingLayout)) {
         autoLayout = deriveLayout(fr); pendingLayout = null;
@@ -636,6 +708,7 @@
         applyZoom();
       } else pendingLayout = fr;
     }
+    updateShapes();
     return true;
   }
   function updateLayout() {
@@ -693,6 +766,7 @@
     }
     w3Status = d.found
       ? `Window 3 ${w3Seen ? 'detected' : 'appearing'}: x ${d.left.toFixed(3)} to ${d.right.toFixed(3)}`
+      : d.paused ? 'Popup check paused: Window 2 is showing a vertical video'
       : `Window 3 not detected (${Math.round(d.frac * 100)}% of window 2's top bar covered)`;
 
     // Full stream: with Auto play on it has its own setting (default on), else the normal one.
@@ -776,6 +850,7 @@
       `layout ${layoutOK ? 'FOUND' : 'not found'}` + (fr ? `  W1 x ${fr[0].x0.toFixed(3)}-${fr[0].x1.toFixed(3)}  W2 x ${fr[1].x0.toFixed(3)}-${fr[1].x1.toFixed(3)}  y ${fr[0].top.toFixed(3)}-${fr[0].bot.toFixed(3)}` : ''),
       `Auto play ${regions.autoPlay === false ? 'OFF' : 'on'}  state ${lastPlayState ?? '-'}  view ${views[active] ?? active}${viewIsAuto ? ' (auto)' : ''}` +
         (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${LEAVE_CHECKS}` : ''),
+      `shapes  W1 ${autoLayout?.shape1?.mode || 'wide'}  W2 ${autoLayout?.shape2?.mode || 'wide'}`,
       m(1), m(2),
       `popup ${w3Seen ? 'SEEN' : 'no'}  ${w3Status || ''}`,
       `votes ${voteStatus || '-'}`,
