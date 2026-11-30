@@ -64,5 +64,9 @@ If the streamer changes their layout, or the default boxes are a bit off, use
 Window 3's box reaches a little below the popup so the "X just gifted N subs!"
 line is included, and is widened for narrow popups so that line isn't cut off.
 
+## Feedback
+Bugs, ideas and questions: please open an
+[issue](../../issues) (or a pull request) here on GitHub.
+
 ## License
 MIT — free to use, change and share. Improvements welcome via issues or pull requests.
