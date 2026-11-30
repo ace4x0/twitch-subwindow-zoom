@@ -266,13 +266,55 @@
     for (let i = 0; i < a.length; i++) { if (a[i] || b[i]) either++; if (a[i] && b[i]) both++; }
     return either ? 1 - both / either : 0;
   }
+  // Tight box around "[badge] Name" inside the label crop, in pixels: find the
+  // coloured number badge (blue for 1, red for 2), then the white text that
+  // follows it (stopping at a gap wider than ~1.2 badge heights), plus a small
+  // margin. null if no badge is found (then the whole crop is used).
+  function nameBounds(d, w, h, n) {
+    const xs = [], ys = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx < 153 || (mx - mn) < 0.5 * mx) continue;            // v > 0.6, s > 0.5
+      let hue; const dd = mx - mn;
+      if (mx === r) hue = ((g - b) / dd) % 6; else if (mx === g) hue = (b - r) / dd + 2; else hue = (r - g) / dd + 4;
+      hue *= 60; if (hue < 0) hue += 360;
+      if (n === 1 ? (hue >= 205 && hue <= 235) : (hue >= 340 || hue <= 10)) { xs.push(x); ys.push(y); }
+    }
+    if (xs.length < 20) return null;
+    xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+    const k = xs.length, bx0 = xs[Math.floor(k * 0.05)], bx1 = xs[Math.floor(k * 0.95)];
+    const by0 = ys[Math.floor(k * 0.05)], by1 = ys[Math.floor(k * 0.95)], bh = by1 - by0 + 1;
+    const ty0 = Math.max(0, Math.round(by0 - 0.2 * bh)), ty1 = Math.min(h, Math.round(by1 + 0.35 * bh));
+    let end = -1, gap = 0, started = false;
+    for (let x = Math.round(bx1 + 0.15 * bh); x < w; x++) {
+      let white = false;
+      for (let y = ty0; y < ty1 && !white; y++) {
+        const i = (y * w + x) * 4, mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+        white = mx > 242 && (mx - mn) < 0.08 * mx;                // near-pure white (pale sky is greyer)
+      }
+      if (white) { started = true; end = x; gap = 0; } else if (started && ++gap > 1.2 * bh) break;
+    }
+    if (end < 0) return null;
+    const m = 0.45 * bh;                                          // margin around badge + name
+    const x0 = Math.max(0, Math.round(bx0 - m)), x1 = Math.min(w, Math.round(end + 1 + m));
+    const y0 = Math.max(0, Math.round(by0 - m)), y1 = Math.min(h, Math.round(by1 + 1 + m));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const nameScratch = document.createElement('canvas');
   function captureName(n, r) {
     const vw = video.videoWidth, vh = video.videoHeight;
+    const w = Math.round(r.w * vw), h = Math.round(r.h * vh);
+    nameScratch.width = w; nameScratch.height = h;
+    const sctx = nameScratch.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, w, h);
+    let b = null;
+    try { b = nameBounds(sctx.getImageData(0, 0, w, h).data, w, h, n); } catch (e) { /* unreadable */ }
+    if (!b) b = { x: 0, y: 0, w, h };
     let c = nameCache[n];
     if (!c) c = nameCache[n] = document.createElement('canvas');
-    const w = Math.round(r.w * vw), h = Math.round(r.h * vh);
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    c.getContext('2d').drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, w, h);
+    c.width = b.w; c.height = b.h;
+    c.getContext('2d').drawImage(nameScratch, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
     c.fresh = true;
     c.region = r;
   }
