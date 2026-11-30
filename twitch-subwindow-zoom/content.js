@@ -757,11 +757,29 @@
     applyZoom();
   }
 
+  // Which of Window 1 / 2 (on the full stream) the mouse is over, as {n, rect} in host px.
+  function fullStreamWindowAt(e) {
+    if (active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return null;
+    const hr = host.getBoundingClientRect();
+    const mx = e.clientX - hr.left, my = e.clientY - hr.top;
+    for (const n of [1, 2]) {
+      const r = hostRect(regions[n]);
+      if (mx >= r.left && mx <= r.left + r.width && my >= r.top && my <= r.top + r.height) return { n, rect: r };
+    }
+    return null;
+  }
+
   // In 1 + 2: click a window to zoom it. Zoomed from 1 + 2: click to go back.
   // Runs in the capture phase so Twitch doesn't also treat the click as pause.
   function onPlayerClick(e) {
     if (!host || cal) return;
     if (e.target.closest?.('.tsz-bar, .tsz-hoverbtn, .tsz-cal, button, [role="slider"], [data-a-target="player-controls"]')) return;
+    const fw = fullStreamWindowAt(e);
+    if (fw) { // full stream: click Window 1 / 2 to zoom + fullscreen it
+      e.stopPropagation(); e.preventDefault();
+      select(fw.n, { fullscreen: !e.shiftKey });
+      return;
+    }
     if (active === BOTH && bothCanvas) {
       const cr = bothCanvas.getBoundingClientRect();
       const sx = cr.width / bothCanvas.width; // canvas px -> css px
@@ -860,6 +878,12 @@
         e.clientY >= cr.top + d.y * sx && e.clientY <= cr.top + (d.y + d.h) * sx);
       if (d) box = { left: cr.left - hr.left + d.x * sx, top: cr.top - hr.top + d.y * sx, width: d.w * sx, height: d.h * sx };
     }
+    let fullStream = false;
+    if (!box && e) {
+      const fw = fullStreamWindowAt(e);
+      if (fw) { box = fw.rect; fullStream = true; } // outline only; the corner button is the label
+    }
+    hintBox.classList.toggle('tsz-hint-nolabel', fullStream);
     hintBox.classList.toggle('tsz-hint-on', !!box);
     if (box) Object.assign(hintBox.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
     const back = active === 1 || active === 2 || active === 3;

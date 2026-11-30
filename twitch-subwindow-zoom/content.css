@@ -193,3 +193,5 @@
 .tsz-host.tsz-cur-out, .tsz-host.tsz-cur-out * { cursor: zoom-out !important; }
 .tsz-host.tsz-cur-in button, .tsz-host.tsz-cur-out button,
 .tsz-host.tsz-cur-in [role="slider"], .tsz-host.tsz-cur-out [role="slider"] { cursor: pointer !important; }
+
+.tsz-hintbox.tsz-hint-nolabel span { display: none; }
