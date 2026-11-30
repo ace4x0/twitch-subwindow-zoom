@@ -1709,7 +1709,70 @@
   let curRound = null, curSigs = [null, null], voteCand = null;
   let scoreEl = null, scoreOpen = false;
   const copyCanvas = (c) => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
+
+  // Rounds are saved per stream / VOD (its page address) until midnight, so
+  // a reload doesn't lose them. Name pictures are kept as PNGs, and each
+  // name's letter pattern as packed bits so a reloaded round still matches.
+  let roundsKey = null, roundsLoading = false, saveTimer = 0;
+  const streamKey = () => 'rounds:' + location.hostname.replace(/^www\./, '') + location.pathname.toLowerCase().replace(/\/+$/, '');
+  const endOfDay = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+  function packSig(sig) {
+    const b = new Uint8Array(Math.ceil(sig.length / 8));
+    for (let i = 0; i < sig.length; i++) if (sig[i]) b[i >> 3] |= 1 << (i & 7);
+    let str = '';
+    for (let i = 0; i < b.length; i += 4096) str += String.fromCharCode(...b.subarray(i, i + 4096));
+    return btoa(str);
+  }
+  function unpackSig(txt) {
+    const str = atob(txt), sig = new Uint8Array(SIG_W * SIG_H);
+    for (let i = 0; i < sig.length; i++) sig[i] = (str.charCodeAt(i >> 3) >> (i & 7)) & 1;
+    return sig;
+  }
+  function imgToCanvas(url) {
+    const c = document.createElement('canvas');
+    const im = new Image();
+    im.onload = () => { c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); renderScore(); };
+    im.src = url;
+    return c;
+  }
+  // Switch to this page's rounds (another VOD / channel has its own list).
+  function useRoundsFor(key) {
+    if (key === roundsKey) return;
+    roundsKey = key;
+    rounds.length = 0;
+    curRound = null; curSigs = [null, null]; voteCand = null;
+    roundsLoading = true;
+    chrome.storage.local.get(null).then((all) => {
+      const now = Date.now(), old = Object.keys(all).filter((k) => k.startsWith('rounds:') && !(all[k]?.exp > now));
+      if (old.length) chrome.storage.local.remove?.(old);
+      const saved = all[key];
+      if (roundsKey === key && saved?.exp > now && Array.isArray(saved.list)) {
+        for (const r of saved.list) {
+          try {
+            rounds.push({ sig1: unpackSig(r.s1), sig2: unpackSig(r.s2), img1: imgToCanvas(r.i1), img2: imgToCanvas(r.i2),
+                          L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1, carry: null });
+          } catch (e) { /* skip a damaged entry */ }
+        }
+        rounds.sort((a, b) => a.t0 - b.t0);
+      }
+    }).catch(() => {}).finally(() => { if (roundsKey === key) { roundsLoading = false; renderScore(); } });
+  }
+  function saveRounds() {
+    clearTimeout(saveTimer);
+    const key = roundsKey;
+    saveTimer = setTimeout(() => {
+      if (!key || key !== roundsKey) return;
+      const list = rounds.filter((r) => r.n > 0).map((r) => ({
+        s1: packSig(r.sig1), s2: packSig(r.sig2), i1: r.img1.toDataURL('image/png'), i2: r.img2.toDataURL('image/png'),
+        L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1,
+      }));
+      chrome.storage.local.set({ [key]: { exp: endOfDay(), list } }).catch(() => {});
+    }, 2000);
+  }
+
   function recordVotes(Ltext, Rtext) {
+    useRoundsFor(streamKey());
+    if (roundsLoading) return;
     const L = parseInt(String(Ltext).replace(/\D/g, ''), 10), Rv = parseInt(String(Rtext).replace(/\D/g, ''), 10);
     if (!Number.isFinite(L) || !Number.isFinite(Rv)) return;
     const c1 = nameCache[1], c2 = nameCache[2];
@@ -1731,10 +1794,11 @@
     const r = curRound;
     if (key === r.carry && r.n === 0) return;   // last round's numbers still showing
     r.t0 = Math.min(r.t0, t); r.t1 = Math.max(r.t1, t);
-    if (L + Rv >= r.L + r.R) { r.L = L; r.R = Rv; r.n++; renderScore(); }
+    if (L + Rv >= r.L + r.R) { r.L = L; r.R = Rv; r.n++; renderScore(); saveRounds(); }
   }
   const shownRounds = () => rounds.filter((r) => r === curRound || (r.n > 0 && r.t1 - r.t0 >= 15));
   function toggleScore() {
+    useRoundsFor(streamKey());
     scoreOpen = !scoreOpen;
     if (scoreEl) scoreEl.hidden = !scoreOpen;
     renderScore();
