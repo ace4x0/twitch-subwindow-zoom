@@ -1710,12 +1710,14 @@
   let scoreEl = null, scoreOpen = false;
   const copyCanvas = (c) => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
 
-  // Rounds are saved per stream / VOD (its page address) until midnight, so
+  // Rounds are saved per stream / VOD (its page address) until noon, so
   // a reload doesn't lose them. Name pictures are kept as PNGs, and each
   // name's letter pattern as packed bits so a reloaded round still matches.
   let roundsKey = null, roundsLoading = false, saveTimer = 0;
   const streamKey = () => 'rounds:' + location.hostname.replace(/^www\./, '') + location.pathname.toLowerCase().replace(/\/+$/, '');
-  const endOfDay = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+  // Kept until the next noon: streams run from the evening to past midnight,
+  // and nothing is on at noon.
+  const endOfDay = () => { const d = new Date(); if (d.getHours() >= 12) d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0); return d.getTime(); };
   function packSig(sig) {
     const b = new Uint8Array(Math.ceil(sig.length / 8));
     for (let i = 0; i < sig.length; i++) if (sig[i]) b[i >> 3] |= 1 << (i & 7);
