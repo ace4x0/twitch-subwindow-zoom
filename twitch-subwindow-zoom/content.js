@@ -533,7 +533,7 @@
     const r3 = regions[3] || { x: 0.597, w: 0.399 };
     if (frac > 0.98) return { found: true, frac, left: r3.x, right: r3.x + r3.w };
     const a = toX(covered[0]), b = toX(covered[covered.length - 1] + 1);
-    const right = b > BAR_X1 - 0.005 ? 0.996 : b;
+    const right = b > BAR_X1 - 0.02 ? 0.996 : b;   // reaches (nearly) the bar's end: the stream's edge
     // Only look further left when the popup really covers the bar's first column;
     // a popup starting just inside the bar (e.g. 0.6625) has its left edge right there.
     const left = covered[0] > 1 ? a : strongestLeftEdge();
@@ -786,7 +786,7 @@
   // Is a known frame still on screen? A widescreen video leaves black bars
   // above and below the picture, a vertical one leaves them left and right;
   // either way the frame is there. A normal scene has neither.
-  function framePresent(f) {
+  function framePresent(f, i) {
     const dark = (x0, y0, x1, y1) => {
       const { L } = grab(x0, y0, x1, y1, 200, 200);
       let d = 0;
@@ -794,7 +794,10 @@
       return d / L.length >= 0.9;
     };
     const w = f.x1 - f.x0, mx0 = f.x0 + w * 0.25, mx1 = f.x0 + w * 0.75;   // middle: avoids VIDEO/WINNER tags
-    const tb = dark(mx0, f.top + 0.005, mx1, f.top + 0.03) && dark(mx0, f.bot - 0.03, mx1, f.bot - 0.005);
+    const botDark = dark(mx0, f.bot - 0.03, mx1, f.bot - 0.005);
+    // Window 2's top black bar is hidden while a popup covers it; its bottom one is still there.
+    const topDark = dark(mx0, f.top + 0.005, mx1, f.top + 0.03) || (i === 1 && (w3Seen || w3Hits > 0));
+    const tb = topDark && botDark;
     const lr = dark(f.x0 + 0.003, f.top + 0.05, f.x0 + 0.02, f.bot - 0.05) && dark(f.x1 - 0.02, f.top + 0.05, f.x1 - 0.003, f.bot - 0.05);
     return tb || lr;
   }
@@ -913,8 +916,13 @@
     if (d.found && w3Hits >= W3_HITS_TO_SWITCH) {
       const r3 = regions[3] || { y: 0, h: 0.411 };
       // Exactly the popup; the gift line under it is added separately (w3Pieces).
-      const nb = { x: d.left, y: r3.y, w: d.right - d.left, h: r3.h };
-      boxChanged = !w3Box || Math.abs(nb.x - w3Box.x) > 0.01 || Math.abs(nb.w - w3Box.w) > 0.01;
+      // While one popup is showing, the box only grows (widest edges seen so far):
+      // a popup doesn't shrink on screen, but a dark frame at its edge can make
+      // one check see it narrower, which made the crop jump in and out.
+      let left = d.left, right = d.right;
+      if (w3Box) { left = Math.min(left, w3Box.x); right = Math.max(right, w3Box.x + w3Box.w); }
+      const nb = { x: left, y: r3.y, w: right - left, h: r3.h };
+      boxChanged = !w3Box || Math.abs(nb.x - w3Box.x) > 0.002 || Math.abs(nb.w - w3Box.w) > 0.002;
       if (boxChanged) w3Box = nb;
     }
     w3Status = d.found
