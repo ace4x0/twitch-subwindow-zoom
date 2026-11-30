@@ -1011,7 +1011,8 @@
       `layout ${layoutOK ? 'FOUND' : 'not found'}` + (fr ? `  W1 x ${fr[0].x0.toFixed(3)}-${fr[0].x1.toFixed(3)}  W2 x ${fr[1].x0.toFixed(3)}-${fr[1].x1.toFixed(3)}  y ${fr[0].top.toFixed(3)}-${fr[0].bot.toFixed(3)}` : ''),
       `Auto play ${regions.autoPlay === false ? 'OFF' : 'on'}  state ${lastPlayState ?? '-'}  view ${views[active] ?? active}${viewIsAuto ? ' (auto)' : ''}` +
         (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${LEAVE_CHECKS}` : ''),
-      `shapes  W1 ${autoLayout?.shape1?.mode || 'wide'}  W2 ${autoLayout?.shape2?.mode || 'wide'}`,
+      'shapes  ' + [1, 2].map((n) => { const sh = autoLayout?.['shape' + n];
+        return `W${n} ${sh?.mode || 'wide'}` + (sh?.mode === 'pillar' ? ` ${sh.x0.toFixed(3)}-${sh.x1.toFixed(3)}` : ''); }).join('  '),
       m(1), m(2),
       `popup ${w3Seen ? 'SEEN' : 'no'}` + (w3Seen && w3Box ? `  box x ${w3Box.x.toFixed(3)}-${(w3Box.x + w3Box.w).toFixed(3)} y ${w3Box.y.toFixed(3)}-${(w3Box.y + w3Box.h).toFixed(3)}` : '') + `  ${w3Status || ''}`,
       `votes ${voteStatus || '-'}`,
