@@ -9,8 +9,8 @@
   // of each window). Use "Set 1"/"Set 2" on the toolbar to re-draw them.
   const DEFAULT_REGIONS = {
     murdercrumpet: {
-      1: { x: 0.203, y: 0.240, w: 0.340, h: 0.351 }, // trimmed: yellow/border lines left + right, dark strip top
-      2: { x: 0.658, y: 0.235, w: 0.336, h: 0.356 }, // trimmed: yellow frame line (left) + black edge (right)
+      1: { x: 0.1995, y: 0.240, w: 0.3475, h: 0.349 }, // measured picture edges (inside frame border)
+      2: { x: 0.652, y: 0.240, w: 0.345, h: 0.349 }, // measured: just right of yellow winner border
       3: { x: 0.597, y: 0.000, w: 0.399, h: 0.411 }, // top-right video
       num1: { x: 0.496, y: 0.684, w: 0.050, h: 0.046 }, // left vote number
       num2: { x: 0.654, y: 0.684, w: 0.050, h: 0.046 }, // right vote number
