@@ -15,6 +15,8 @@
       num1: { x: 0.496, y: 0.684, w: 0.050, h: 0.046 }, // left vote number
       num2: { x: 0.654, y: 0.684, w: 0.050, h: 0.046 }, // right vote number
       streamer: { x: 0.000, y: 0.375, w: 0.205, h: 0.625 }, // streamer's avatar, bottom-left
+      name1: { x: 0.263, y: 0.095, w: 0.220, h: 0.055 },      // "1 <name>" label above Window 1
+      name2: { x: 0.7155, y: 0.095, w: 0.220, h: 0.055 },     // "2 <name>" label above Window 2
     },
   };
   const FALLBACK = DEFAULT_REGIONS.murdercrumpet;
@@ -26,8 +28,11 @@
   let video = null, host = null, bar = null, cal = null;
   let resizeObs = null;
   let meterCanvas = null, meterRaf = 0;
+  let meterText = null, voteGood = null, voteStatus = ''; // read vote numbers (text overlay)
   let streamerCanvas = null, streamerRaf = 0;
   let popupCanvas = null, popupRaf = 0;
+  let nameCanvas = null;               // name label shown on a zoomed Window 1 / 2
+  const nameCache = {};                // latest clear copy of each name label
   let bothCanvas = null, bothRaf = 0;
   const BOTH = 12;                   // "1 + 2" side-by-side view
   let guidesEl = null, showGuides = false;
@@ -42,7 +47,7 @@
   const channelFromPath = () => (location.pathname.split('/')[1] || '').toLowerCase();
   const key = (ch) => 'regions:' + ch;
 
-  const AREA_KEYS = ['1', '2', '3', 'num1', 'num2', 'streamer'];
+  const AREA_KEYS = ['1', '2', '3', 'num1', 'num2', 'streamer', 'name1', 'name2'];
 
   async function loadRegions(ch) {
     const k = key(ch);
@@ -113,6 +118,7 @@
     updatePopup();
     updateGuides();
     updateBoth();
+    drawNameOverlay();
     if (active) hideHover();
     updateHints(null);
     if (!active) return;
@@ -148,10 +154,12 @@
   function updateMeter() {
     if (!meterCanvas) return;
     cancelAnimationFrame(meterRaf);
-    const a = regions.num1, b = regions.num2;
+    const a = R('num1'), b = R('num2');
     const show = !!(active && a && b && regions.meterOn !== false && video.videoWidth);
     meterCanvas.hidden = !show;
+    if (meterText) meterText.hidden = true;
     if (!show) return;
+    showVoteText(); // swaps the picture for read numbers when the reader is confident
 
     const vw = video.videoWidth, vh = video.videoHeight;
     const src = [a, b].map((r) => ({ sx: r.x * vw, sy: r.y * vh, sw: r.w * vw, sh: r.h * vh }));
@@ -168,6 +176,12 @@
       left: pr.left - hr.left + pr.width - w - 16 + 'px',
       top: pr.top - hr.top + pr.height - h - CONTROLS_CLEARANCE + 'px',
     });
+    if (meterText) Object.assign(meterText.style, {
+      right: hr.right - (pr.left + pr.width) + 16 + 'px',
+      top: pr.top - hr.top + pr.height - h - CONTROLS_CLEARANCE + 'px',
+      height: h + 'px',
+      fontSize: Math.round(h * 0.72) + 'px',
+    });
     const dpr = window.devicePixelRatio || 1;
     meterCanvas.width = Math.round(w * dpr);
     meterCanvas.height = Math.round(h * dpr);
@@ -180,6 +194,87 @@
       meterRaf = requestAnimationFrame(draw);
     };
     draw();
+  }
+
+  // ---- Reading the vote numbers (vote-reader.js) ----
+  // Every 300 ms while the votes overlay is up, read both numbers from the
+  // video. Confident readings show as clean text; if a reading is unsure for
+  // more than 1.5 s, the picture copy comes back so nothing wrong is shown.
+  const VOTE_HOLD_MS = 1500;
+  function voteRegions() {
+    const a = R('num1'), b = R('num2'); // left number is right-aligned, right one left-aligned
+    const top = Math.min(a.y, b.y) - 0.008, bot = Math.max(a.y + a.h, b.y + b.h) + 0.007;
+    return { L: [a.x + a.w - 0.08, top, a.x + a.w, bot], R: [b.x + 0.001, top, b.x + 0.081, bot] };
+  }
+  function voteCheck() {
+    if (!host || !regions || !meterText || !video?.videoWidth) return;
+    if (!active || regions.meterOn === false || !R('num1') || !R('num2') || !window.TSZVoteReader) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const res = {};
+    try {
+      for (const [side, [x0, y0, x1, y1]] of Object.entries(voteRegions())) {
+        const H = 60, W = Math.round(H * (x1 - x0) * vw / ((y1 - y0) * vh));
+        const { W: gw, H: gh } = grabRGBA(x0, y0, x1, y1, W, H);
+        res[side] = TSZVoteReader.readNumber(lastGrab, gw, gh, side);
+      }
+    } catch (e) { voteStatus = 'Cannot read video pixels'; return; }
+    if (res.L.ok && res.R.ok) {
+      voteGood = { L: res.L.text, R: res.R.text, t: Date.now() };
+      voteStatus = `Reading votes: ${res.L.text} - ${res.R.text}`;
+    } else {
+      voteStatus = 'Not sure of the numbers right now, showing the picture';
+    }
+    showVoteText();
+  }
+  function showVoteText() {
+    if (!meterText || !meterCanvas) return;
+    const fresh = voteGood && Date.now() - voteGood.t < VOTE_HOLD_MS;
+    const want = !meterCanvas.hidden || !meterText.hidden; // overlay is meant to be up
+    const text = !!(want && fresh);
+    if (text) {
+      meterText.querySelector('.tsz-vL').textContent = voteGood.L;
+      meterText.querySelector('.tsz-vR').textContent = voteGood.R;
+    }
+    meterText.hidden = !text;
+    meterCanvas.style.visibility = text ? 'hidden' : '';
+  }
+
+  // ---- Contestant names: copied from the labels above the frames ----
+  // Names are free text in any font, so they are copied as pictures, not read.
+  // Snapshots refresh every check; while the popup covers a label the last
+  // clear copy is kept.
+  const overlaps = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  function updateNameCache() {
+    if (!video?.videoWidth || !layoutOK) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    for (const n of [1, 2]) {
+      const r = R('name' + n);
+      if (!r || (w3Seen && overlaps(r, w3Box))) continue;
+      let c = nameCache[n];
+      if (!c) c = nameCache[n] = document.createElement('canvas');
+      const w = Math.round(r.w * vw), h = Math.round(r.h * vh);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      c.getContext('2d').drawImage(video, r.x * vw, r.y * vh, r.w * vw, r.h * vh, 0, 0, w, h);
+      c.fresh = true;
+    }
+    drawNameOverlay();
+  }
+  // Zoomed into Window 1 / 2: that contestant's name, top-left.
+  function drawNameOverlay() {
+    if (!nameCanvas) return;
+    const c = (active === 1 || active === 2) && nameCache[active];
+    const show = !!(c && c.fresh && regions.namesOn !== false && layoutOK);
+    nameCanvas.hidden = !show;
+    if (!show) return;
+    const pr = visibleBox(), hr = host.getBoundingClientRect();
+    const h = Math.max(24, pr.height * 0.07), w = h * c.width / c.height;
+    Object.assign(nameCanvas.style, {
+      width: w + 'px', height: h + 'px',
+      left: pr.left - hr.left + 12 + 'px', top: pr.top - hr.top + 12 + 'px',
+    });
+    const dpr = window.devicePixelRatio || 1;
+    nameCanvas.width = Math.round(w * dpr); nameCanvas.height = Math.round(h * dpr);
+    nameCanvas.getContext('2d').drawImage(c, 0, 0, nameCanvas.width, nameCanvas.height);
   }
 
   // ---- Live copy of the streamer's avatar, bottom-left while zoomed ----
@@ -216,6 +311,7 @@
   const GUIDES = [
     ['1', 'Window 1', '#3b82f6'], ['2', 'Window 2', '#ef4444'], ['3', 'Window 3', '#22c55e'],
     ['num1', 'Vote L', '#facc15'], ['num2', 'Vote R', '#facc15'], ['streamer', 'Streamer', '#d946ef'],
+    ['name1', 'Name 1', '#38bdf8'], ['name2', 'Name 2', '#38bdf8'],
   ];
   function updateGuides() {
     if (!guidesEl) return;
@@ -226,7 +322,7 @@
     const vr = video.getBoundingClientRect(), hr = host.getBoundingClientRect();
     const c = contentBox(vr.width, vr.height);
     for (let [k, label, color] of GUIDES) {
-      const r = k === '3' ? regionFor(3) : regions[k];
+      const r = k === '3' ? regionFor(3) : R(k);
       if (!r) continue;
       if (k === '3' && w3Seen && w3Box) label = 'Window 3 (detected)';
       const d = document.createElement('div');
@@ -258,8 +354,9 @@
   //                                vertical edge just left of window 2
   //  - whole bar covered        -> the big popup: use the saved Window 3 box
   // Tested against screenshots of all three popup sizes + two without.
-  const BAR_X0 = 0.655, BAR_X1 = 0.995, BAR_Y0 = 0.195, BAR_Y1 = 0.23; // avoids frame border, VIDEO/WINNER tags
-  const EDGE_X0 = 0.57, EDGE_X1 = 0.665, EDGE_Y0 = 0.065, EDGE_Y1 = 0.15;
+  // Defaults for the built-in layout; setFrameBoxes() moves them with Window 2's frame.
+  let BAR_X0 = 0.655, BAR_X1 = 0.995, BAR_Y0 = 0.195, BAR_Y1 = 0.23; // avoids frame border, VIDEO/WINNER tags
+  let EDGE_X0 = 0.57, EDGE_X1 = 0.665, EDGE_Y0 = 0.065, EDGE_Y1 = 0.15;
   const DARK_LUMA = 30, DARK_ROWS = 0.9;
   const POPUP_WITH_GIFT_LINE_H = 0.455;  // popup ends ~0.411; gifter line below it ends ~0.445
   const GIFT_LINE_MIN_W = 0.24;          // gifter line is ~0.22 wide, centred under the popup
@@ -307,6 +404,17 @@
     return { L, W, H };
   }
 
+  let lastGrab = null;
+  function grabRGBA(x0, y0, x1, y1, maxW, maxH) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const W = Math.max(8, Math.min(maxW, Math.round((x1 - x0) * vw)));
+    const H = Math.max(4, Math.min(maxH, Math.round((y1 - y0) * vh)));
+    if (probe.width !== W || probe.height !== H) { probe.width = W; probe.height = H; }
+    pctx.drawImage(video, x0 * vw, y0 * vh, (x1 - x0) * vw, (y1 - y0) * vh, 0, 0, W, H);
+    lastGrab = pctx.getImageData(0, 0, W, H).data;
+    return { W, H };
+  }
+
   // Strongest vertical edge in the strip just left of window 2.
   function strongestLeftEdge() {
     const { L, W, H } = grab(EDGE_X0, EDGE_Y0, EDGE_X1, EDGE_Y1, 400, 80);
@@ -342,33 +450,117 @@
   }
 
   // Window 3's box: the detected popup when it's showing, else the saved one.
-  function regionFor(n) {
-    if (n === 3 && w3Seen && w3Box) return w3Box;
-    return regions[n];
+  // Effective region for an area: one you drew with a Set button wins, then the
+  // position found by the layout finder, then the built-in default.
+  function R(k) {
+    if (regions.custom && regions.custom[k]) return regions[k];
+    return (autoLayout && autoLayout[k]) || regions[k];
   }
 
-  // ---- Is the contest layout (two framed windows) actually on screen? ----
-  // Both contestant frames have solid black bars above and below the picture
-  // (the popup never covers the bottom ones). When the streamer switches to a
-  // normal scene those areas are full of picture, so nothing should auto-zoom.
-  // Tested on 7 contest screenshots (all 100% black) vs. a normal scene (3-57%).
-  const LAYOUT_BANDS = [[0.25, 0.60, 0.50, 0.655], [0.70, 0.60, 0.95, 0.655], [0.25, 0.19, 0.50, 0.23]];
+  function regionFor(n) {
+    if (n === 3 && w3Seen && w3Box) return w3Box;
+    return R(n);
+  }
+
+  // ---- Find the two contestant frames (so layout changes are handled) ----
+  // Each frame is a black box with the 16:9 picture centred in it. Scan the
+  // frame for long rows of near-black pixels, group rows whose dark run starts
+  // and ends at the same x, and each group with dark rows spanning >=25% of the
+  // height is a frame. Everything else (pictures, names, vote numbers, the
+  // popup check) is placed relative to the two frames found. When they cannot
+  // be found the contest layout is not on screen and nothing auto-zooms.
+  // Tested on 9 screenshots of the current layout (pictures within 0.1% of
+  // hand measurements, incl. with the popup covering Window 2's top) and a
+  // normal scene (no frames found).
+  let autoLayout = null, pendingLayout = null, finderTick = 0;
+  function findFrames() {
+    const { L, W, H } = grab(0, 0, 1, 1, 960, 540);
+    const tol = 0.012 * W, clusters = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W;) {
+        if (L[y * W + x] < 28) {
+          const s0 = x;
+          while (x < W && L[y * W + x] < 28) x++;
+          if (x - s0 >= 0.2 * W) {
+            let c = clusters.find((c) => Math.abs(c.s - s0) <= tol && Math.abs(c.e - x) <= tol);
+            if (!c) clusters.push(c = { s: s0, e: x, rows: new Set(), ss: [], es: [] });
+            c.rows.add(y); c.ss.push(s0); c.es.push(x);
+          }
+        } else x++;
+      }
+    }
+    const med = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    const cands = clusters.filter((c) => c.rows.size >= 0.02 * H).map((c) => {
+      const rows = [...c.rows];
+      const top = Math.min(...rows) / H, bot = (Math.max(...rows) + 1) / H;
+      return { x0: med(c.ss) / W, x1: med(c.es) / W, top, bot, full: bot - top >= 0.25 };
+    }).filter((c) => c.x1 - c.x0 >= 0.2 && c.x1 - c.x0 <= 0.6);
+    cands.sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0));
+    const kept = [];
+    for (const c of cands) {   // drop dark patches inside a wider frame (dark scenes)
+      if (kept.some((k) => Math.min(c.x1, k.x1) - Math.max(c.x0, k.x0) > 0.5 * (c.x1 - c.x0))) continue;
+      kept.push(c);
+    }
+    const full = kept.filter((c) => c.full);
+    for (const c of kept) {    // popup covering a frame's top: borrow the top from a level frame
+      if (c.full) continue;
+      const m = full.find((f) => Math.abs(f.bot - c.bot) < 0.01);
+      if (m) { c.top = m.top; c.full = true; }
+    }
+    const frames = kept.filter((c) => c.full).sort((a, b) => a.x0 - b.x0);
+    if (frames.length !== 2) return null;
+    const [a, b] = frames, wa = a.x1 - a.x0, wb = b.x1 - b.x0;
+    if (a.x1 > b.x0 || Math.abs(wa - wb) > 0.15 * Math.max(wa, wb) || Math.abs(a.bot - b.bot) > 0.02) return null;
+    return frames;
+  }
+  // Everything placed relative to the frames (offsets measured on two layouts).
+  function deriveLayout([f1, f2]) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const pic = (f) => {
+      const w = f.x1 - f.x0, ph = w * (vw / vh) * 9 / 16, cy = (f.top + f.bot) / 2;
+      return { x: f.x0 + 0.0005, y: cy - ph / 2, w: w - 0.001, h: ph };
+    };
+    const name = (f) => {
+      const w = 0.63 * (f.x1 - f.x0);
+      return { x: (f.x0 + f.x1) / 2 - w / 2, y: f.top - 0.064, w, h: 0.055 };
+    };
+    return {
+      frames: [f1, f2],
+      1: pic(f1), 2: pic(f2),
+      num1: { x: f1.x1 - 0.0015 - 0.05, y: f1.bot + 0.014, w: 0.05, h: 0.046 },
+      num2: { x: f2.x0 + 0.003, y: f2.bot + 0.014, w: 0.05, h: 0.046 },
+      name1: name(f1), name2: name(f2),
+    };
+  }
+  function setFrameBoxes(f2) {
+    BAR_X0 = f2.x0 + 0.004; BAR_X1 = f2.x1 - 0.005; BAR_Y0 = f2.top + 0.036; BAR_Y1 = f2.top + 0.071;
+    EDGE_X0 = f2.x0 - 0.081; EDGE_X1 = f2.x0 + 0.014; EDGE_Y0 = f2.top - 0.094; EDGE_Y1 = f2.top - 0.009;
+  }
+  const sameFrames = (p, q) => !!(p && q) && p.every((f, i) =>
+    ['x0', 'x1', 'top', 'bot'].every((k) => Math.abs(f[k] - q[i][k]) < 0.004));
+  // Whether the contest layout is on screen; a new layout is adopted once it
+  // has been seen twice in a row.
   function measureLayout() {
-    return LAYOUT_BANDS.every(([x0, y0, x1, y1]) => {
-      const { L } = grab(x0, y0, x1, y1, 120, 24);
-      let dark = 0;
-      for (const v of L) if (v < DARK_LUMA) dark++;
-      return dark / L.length >= 0.9;
-    });
+    const fr = findFrames();
+    if (!fr) return false;
+    if (!autoLayout || !sameFrames(fr, autoLayout.frames)) {
+      if (sameFrames(fr, pendingLayout)) {
+        autoLayout = deriveLayout(fr); pendingLayout = null;
+        setFrameBoxes(fr[1]);
+        applyZoom();
+      } else pendingLayout = fr;
+    }
+    return true;
   }
   function updateLayout() {
+    if (finderTick++ % 3) return;                // whole-frame scan ~every 1.2 s
     let ok;
     try { ok = measureLayout(); } catch (e) { return; } // unreadable: leave as is
     layoutHits = ok ? layoutHits + 1 : 0;
     layoutMisses = ok ? 0 : layoutMisses + 1;
     const was = layoutOK;
-    if (layoutHits >= 3) layoutOK = true;        // ~1.2 s
-    if (layoutMisses >= 3) layoutOK = false;     // ~1.2 s
+    if (layoutHits >= 2) layoutOK = true;        // ~2.4 s
+    if (layoutMisses >= 2) layoutOK = false;     // ~2.4 s
     if (was && !layoutOK) {
       // Layout gone: drop popup state, and undo any zoom the auto modes made.
       w3Seen = false; w3Box = null; w3Hits = 0; w3Misses = 0;
@@ -381,6 +573,7 @@
   function autoCheck() {
     if (!host || !regions || !video?.videoWidth) return;
     updateLayout();
+    try { updateNameCache(); } catch (e) { /* unreadable video */ }
     if (!layoutOK) {
       w3Status = 'Contest layout not on screen, so nothing auto-zooms';
       updateButtons();
@@ -445,7 +638,7 @@
 
   // Window area to watch; skip the part the top-right popup covers (it moves).
   function motionRegion(n) {
-    const r = regions[n];
+    const r = R(n);
     const p = w3Seen && w3Box;
     if (!p || p.x >= r.x + r.w || p.x + p.w <= r.x) return r;
     const top = Math.max(r.y, p.y + p.h);
@@ -475,7 +668,7 @@
 
   function autoPlayCheck() {
     if (!host || !regions || regions.autoPlay === false || !video?.videoWidth) return;
-    if (!regions[1] || !regions[2]) return;
+    if (!R(1) || !R(2)) return;
     if (!layoutOK) {
       playStatus = 'Contest layout not on screen, so Auto play is waiting';
       updateButtons();
@@ -507,7 +700,7 @@
   function updateBoth() {
     cancelAnimationFrame(bothRaf);
     const show = video?.videoWidth &&
-      ((active === BOTH && regions[1] && regions[2]) || (active === 3 && regionFor(3)));
+      ((active === BOTH && R(1) && R(2)) || (active === 3 && regionFor(3)));
     if (!show) { bothCanvas?.remove(); bothCanvas = null; return; }
     if (!bothCanvas) {
       bothCanvas = document.createElement('canvas');
@@ -533,7 +726,7 @@
       bothDst = [];
     } else {
       // 1 + 2: fit each window into half the width (minus a small gap), same scale for both.
-      src = [regions[1], regions[2]].map((r) => toSrc(r, vw, vh));
+      src = [R(1), R(2)].map((r) => toSrc(r, vw, vh));
       const gap = 8 * dpr, halfW = (CW - gap) / 2;
       const k = Math.min(...src.map((s) => Math.min(halfW / s.sw, CH / s.sh)));
       dst = src.map((s, i) => {
@@ -544,10 +737,17 @@
       bothDst = dst;
     }
     const ctx = bothCanvas.getContext('2d');
+    const namesHere = active === BOTH && regions.namesOn !== false && layoutOK;
     const draw = () => {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, CW, CH);
       src.forEach((s, i) => ctx.drawImage(video, s.sx, s.sy, s.sw, s.sh, dst[i].x, dst[i].y, dst[i].w, dst[i].h));
+      if (namesHere) dst.forEach((d, i) => {   // contestant name centred above each window
+        const c = nameCache[i + 1];
+        if (!c || !c.fresh) return;
+        const nh = d.h * 0.16, nw = nh * c.width / c.height;
+        ctx.drawImage(c, d.x + d.w / 2 - nw / 2, Math.max(0, d.y - nh - 8 * dpr), nw, nh);
+      });
       bothRaf = requestAnimationFrame(draw);
     };
     draw();
@@ -622,8 +822,13 @@
     if (!bar) return;
     bar.querySelectorAll('[data-win]').forEach((b) =>
       b.classList.toggle('tsz-on', Number(b.dataset.win) === active));
-    bar.querySelector('[data-act="meter"]')?.classList.toggle('tsz-on', regions.meterOn !== false);
+    const vb = bar.querySelector('[data-act="meter"]');
+    if (vb) {
+      vb.classList.toggle('tsz-on', regions.meterOn !== false);
+      vb.title = 'Show the two vote numbers while zoomed. ' + (voteStatus || '');
+    }
     bar.querySelector('[data-act="streamer"]')?.classList.toggle('tsz-on', regions.streamerOn !== false);
+    bar.querySelector('[data-act="names"]')?.classList.toggle('tsz-on', regions.namesOn !== false);
     bar.querySelector('[data-act="popup"]')?.classList.toggle('tsz-on', regions.popupOn !== false);
     const ap = bar.querySelector('[data-act="autoplay"]');
     if (ap) {
@@ -722,6 +927,7 @@
       <button data-act="reset" title="Back to full stream (Alt+0)">Full stream</button>
       <button data-act="meter" title="Show the two vote numbers at the bottom while zoomed">Votes</button>
       <button data-act="streamer" title="Show the streamer bottom-left while zoomed">Streamer</button>
+      <button data-act="names" title="Show the contestant's name in Window 1 / 2 and 1 + 2 views">Names</button>
       <button data-act="popup" title="While zoomed on Window 1 or 2, show the top-right popup (Window 3) in the top-right corner when it appears">Popup</button>
       <button data-act="autoplay">Auto play</button>
       <button data-act="auto03">Auto stream→3 <span class="tsz-dot"></span></button>
@@ -751,6 +957,11 @@
       }
       else if (b.dataset.act === 'meter') {
         regions.meterOn = regions.meterOn === false;
+        saveRegions();
+        applyZoom();
+      }
+      else if (b.dataset.act === 'names') {
+        regions.namesOn = regions.namesOn === false;
         saveRegions();
         applyZoom();
       }
@@ -794,7 +1005,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
@@ -804,6 +1015,11 @@
     meterCanvas.className = 'tsz-meter';
     meterCanvas.hidden = true;
     host.appendChild(meterCanvas);
+    meterText = document.createElement('div');
+    meterText.className = 'tsz-votes';
+    meterText.hidden = true;
+    meterText.innerHTML = '<span class="tsz-vL"></span><span class="tsz-vsep">vs</span><span class="tsz-vR"></span>';
+    host.appendChild(meterText);
     streamerCanvas = document.createElement('canvas');
     streamerCanvas.className = 'tsz-streamer';
     streamerCanvas.hidden = true;
@@ -812,6 +1028,10 @@
     popupCanvas.className = 'tsz-popup';
     popupCanvas.hidden = true;
     host.appendChild(popupCanvas);
+    nameCanvas = document.createElement('canvas');
+    nameCanvas.className = 'tsz-name';
+    nameCanvas.hidden = true;
+    host.appendChild(nameCanvas);
     buildHover();
     guidesEl = document.createElement('div');
     guidesEl.className = 'tsz-guides';
@@ -837,11 +1057,11 @@
 
   // Which of Window 1 / 2 (on the full stream) the mouse is over, as {n, rect} in host px.
   function fullStreamWindowAt(e) {
-    if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return null;
+    if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !R(1) || !R(2)) return null;
     const hr = host.getBoundingClientRect();
     const mx = e.clientX - hr.left, my = e.clientY - hr.top;
     for (const n of [1, 2]) {
-      const r = hostRect(regions[n]);
+      const r = hostRect(R(n));
       if (mx >= r.left && mx <= r.left + r.width && my >= r.top && my <= r.top + r.height) return { n, rect: r };
     }
     return null;
@@ -918,10 +1138,10 @@
   }
   function updateHover(e) {
     if (!hoverBtns) return;
-    if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !regions[1] || !regions[2]) return hideHover();
+    if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !R(1) || !R(2)) return hideHover();
     const hr = host.getBoundingClientRect();
     const mx = e.clientX - hr.left, my = e.clientY - hr.top;
-    const a = hostRect(regions[1]), b = hostRect(regions[2]);
+    const a = hostRect(R(1)), b = hostRect(R(2));
     const midTop = Math.max(a.top, b.top), midBottom = Math.min(a.top + a.height, b.top + b.height);
     const mid = { left: a.left + a.width, top: midTop, width: b.left - (a.left + a.width), height: midBottom - midTop };
     const inside = (r) => r.width > 0 && r.height > 0 &&
@@ -991,12 +1211,16 @@
     cancelAnimationFrame(meterRaf);
     meterCanvas?.remove();
     meterCanvas = null;
+    meterText?.remove();
+    meterText = null;
     cancelAnimationFrame(streamerRaf);
     streamerCanvas?.remove();
     streamerCanvas = null;
     cancelAnimationFrame(popupRaf);
     popupCanvas?.remove();
     popupCanvas = null;
+    nameCanvas?.remove();
+    nameCanvas = null;
     if (hoverBtns) Object.values(hoverBtns).forEach((b) => b.remove());
     hoverBtns = null;
     host?.removeEventListener('mouseleave', hideHover);
@@ -1086,4 +1310,5 @@
   timers.push(setInterval(() => alive() && tick(), 1000));
   timers.push(setInterval(() => alive() && autoCheck(), 400));
   timers.push(setInterval(() => alive() && autoPlayCheck(), 400));
+  timers.push(setInterval(() => alive() && voteCheck(), 300));
 })();

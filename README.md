@@ -45,7 +45,8 @@ While zoomed into a window, click anywhere on it to go back to the full stream
 | **1 + 2** (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Vote numbers / streamer / popup overlays still show. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
 | **Full stream** (Alt+0) | Back to normal view |
 | **Set 1 / 2 / 3** | Drag a box over the video to define that window's area (saved per channel) |
-| **Votes** | Toggle a live copy of the two vote numbers in the bottom-right corner (above Twitch's scrub bar, slightly see-through) while zoomed. On by default. |
+| **Votes** | Show the two vote numbers in the bottom-right corner while zoomed. The extension reads the numbers and shows them as clean text; if it isn't sure of a reading it shows a picture of them instead. Hover for what it's reading. On by default. |
+| **Names** | Show each contestant's name: top-left when zoomed into Window 1 / 2, and above each window in 1 + 2. On by default. |
 | **Set votes** | Drag a box around the left vote number, then the right one, if the copy shows the wrong spot |
 | **Streamer** | Toggle a live copy of the streamer (bottom-left of the stream) in the bottom-left corner while zoomed. On by default. |
 | **Set streamer** | Drag a box around the streamer if the copy is off |
@@ -64,6 +65,11 @@ The automatic features (Auto play, the popup switch, click/hover-to-zoom on the
 full stream) only run while the two-window contest layout is on screen. When the
 streamer switches to a normal scene they stand down and any automatic zoom goes
 back to the full stream; the toolbar buttons still work if you want them.
+
+The extension finds the two contestant frames itself (they're black boxes with
+the picture centred in them), so if the streamer moves or resizes them it follows
+along: the windows, names and vote numbers are all placed relative to the frames.
+Boxes you draw with a **Set** button always win over what it finds.
 
 Window 3 (the top-right popup) comes in several sizes; its box is detected
 automatically by finding where it covers the black bar along the top of

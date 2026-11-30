@@ -196,3 +196,35 @@
 .tsz-host.tsz-cur-in [role="slider"], .tsz-host.tsz-cur-out [role="slider"] { cursor: pointer !important; }
 
 .tsz-hintbox.tsz-hint-nolabel span { display: none; }
+
+/* Read vote numbers (shown instead of the picture copy when confident) */
+.tsz-votes {
+  position: absolute;
+  z-index: 2147482999;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0 0.45em;
+  border-radius: 8px;
+  background: rgba(14, 14, 16, 0.6);
+  opacity: 0.85;
+  font: 800 28px/1 Inter, Roobert, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  box-sizing: border-box;
+}
+.tsz-votes[hidden] { display: none; }
+.tsz-vL { color: #6e9bff; }
+.tsz-vR { color: #ff4d6d; }
+.tsz-vsep { color: rgba(255, 255, 255, 0.6); font-size: 0.55em; font-weight: 700; }
+
+/* Contestant name label (zoomed Window 1 / 2) */
+.tsz-name {
+  position: absolute;
+  z-index: 2147482999;
+  pointer-events: none;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+.tsz-name[hidden] { display: none; }
