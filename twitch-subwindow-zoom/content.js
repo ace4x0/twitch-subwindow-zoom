@@ -887,12 +887,22 @@
     if (!autoLayout || !sameFrames(fr, autoLayout.frames)) {
       if (sameFrames(fr, pendingLayout)) {
         autoLayout = deriveLayout(fr); pendingLayout = null;
+        layoutChangedAt = performance.now();
         setFrameBoxes(fr[1]);
         applyZoom();
       } else pendingLayout = fr;
-    }
+    } else pendingLayout = null;
     updateShapes();
     return true;
+  }
+  // The windows are on screen but may be moving (the streamer dragging them,
+  // or the scene changing): the last look missed them, a new position is
+  // waiting to be confirmed, or one was adopted moments ago. Popup checks and
+  // Auto play read pixels at the frames' positions, so they wait for this to
+  // settle instead of reacting to a moving window.
+  let layoutChangedAt = 0;
+  function layoutSettled() {
+    return layoutMisses === 0 && !pendingLayout && performance.now() - layoutChangedAt > 3000;
   }
   function updateLayout() {
     if (finderTick++ % 3) return;                // whole-frame scan ~every 1.2 s
@@ -921,6 +931,12 @@
     try { updateNameCache(); } catch (e) { /* unreadable video */ }
     if (!layoutOK) {
       w3Status = 'Contest layout not on screen, so nothing auto-zooms';
+      updateButtons();
+      return;
+    }
+    if (!layoutSettled() && !w3Seen) {
+      w3Hits = 0;
+      w3Status = 'Windows moving: waiting for them to settle';
       updateButtons();
       return;
     }
@@ -1056,6 +1072,12 @@
     }
     try { updateMotion(1); updateMotion(2); }
     catch (e) { playStatus = 'Cannot read video pixels on this page'; updateButtons(); return; }
+    if (!layoutSettled()) {   // windows moving: their pixels change because they move, not play
+      for (const n of [1, 2]) Object.assign(motion[n], { hits: 0, moving: false });
+      playStatus = 'Windows moving: Auto play waits for them to settle';
+      updateButtons();
+      return;
+    }
     let m1 = motion[1].moving, m2 = motion[2].moving;
     if (m1 && m2) {   // compression flicker / small overlays make a frozen window "move" a little
       const e1 = motion[1].ema || 0, e2 = motion[2].ema || 0;
