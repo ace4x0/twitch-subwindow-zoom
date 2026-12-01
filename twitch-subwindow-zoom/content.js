@@ -1840,10 +1840,14 @@
   }
   // Voting has started for the pair on screen: their round is past 0 - 0, the
   // numbers are still being read, and the names haven't changed since.
+  // A brief dropout (unsure reading, someone walking past the names) keeps it
+  // on for 4 s, but new names end it at once.
+  let votingSigs = null, votingT = 0;
   function votingOn() {
-    const r = curRound;
-    return !!(r && r.L + r.R > 0 && voteGood && Date.now() - voteGood.t < 5000 &&
-      nameCache[1]?.sig && nameCache[1].sig === curSigs[0] && nameCache[2]?.sig === curSigs[1]);
+    const r = curRound, s1 = nameCache[1]?.sig, s2 = nameCache[2]?.sig;
+    if (r && r.L + r.R > 0 && voteGood && Date.now() - voteGood.t < 5000 &&
+        s1 && s1 === curSigs[0] && s2 === curSigs[1]) { votingSigs = [s1, s2]; votingT = performance.now(); return true; }
+    return !!(votingSigs && performance.now() - votingT < 4000 && s1 === votingSigs[0] && s2 === votingSigs[1]);
   }
   const shownRounds = () => rounds.filter((r) => r === curRound || (r.L + r.R > 0 && r.t1 - r.t0 >= 15));
   function toggleScore() {
