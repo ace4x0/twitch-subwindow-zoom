@@ -2034,7 +2034,8 @@
       <button data-act="score" title="Rounds: the final votes of each matchup">${I.trophy}</button>
       <button data-act="menu" title="More options">${I.gear}</button>
       <div class="tsz-menu">
-        ${row('pickfs', I.full, 'Go fullscreen', 'Picking a window or 1 + 2 also goes fullscreen (Shift-click does the opposite)')}
+        <div class="tsz-mh">When you pick a view</div>
+        ${row('pickfs', I.full, 'Also go fullscreen', 'When on, the 1 / 2 / 3 / 1 + 2 buttons and clicking a window also make the player fullscreen. Shift-click does the opposite.')}
         <div class="tsz-mh">Show while zoomed</div>
         ${row('meter', I.votes, 'Votes', 'The two vote numbers, bottom-right')}
         ${row('names', I.tag, 'Names', "The contestant's name, top-left")}

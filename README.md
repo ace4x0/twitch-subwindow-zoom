@@ -51,7 +51,7 @@ look normal.
 On the full stream, click anywhere on Window 1 or Window 2 to zoom it
 (hovering also shows a **⛶ Zoom** button in its corner). Hovering over the gap
 between them shows a **1 + 2** button. Nothing goes fullscreen unless you want
-it to: use the player's own fullscreen button, turn on **Go fullscreen** in More
+it to: use the player's own fullscreen button, turn on **Also go fullscreen** in More
 options, or Shift-click (which does the opposite of that option).
 
 While zoomed into a window, click anywhere on it to go back to the full stream
@@ -67,12 +67,13 @@ The toolbar uses small pictures; hover any button for what it does.
 | **▶ Auto** | Auto play: zooms whichever of Window 1 / 2 is playing; full stream when both or neither are. Once voting opens (the votes move past 0 - 0) it stops zooming in and stays on the full stream (or 1 + 2, see below) until the next pair comes up. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
 | **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Each stream / VOD keeps its own list, saved through reloads for 12 hours from its first round. The bin button (or **Clear rounds** in More options) wipes it. **Best effort:** the numbers are read from the video picture, so something passing in front of them can cause a misread; a round keeps the reading that stayed on screen longest (its final result, even if votes were taken away). |
 | **Gear** = More options | Opens the menu below. |
+| **Pause / play** (middle of the player) | In the Window 1 / 2 / 3 and 1 + 2 views, a round button in the middle pauses / plays (there, a click on the picture changes the view instead). Shows when you move the mouse. |
 
 **More options** (the gear menu):
 
 | Option | Action |
 |---|---|
-| **Go fullscreen** | Picking a window or 1 + 2 also goes fullscreen (Shift-click then zooms without it). Off by default. |
+| **When you pick a view: Also go fullscreen** | When on, the 1 / 2 / 3 / 1 + 2 buttons and clicking a window also make the player fullscreen (Shift-click then zooms without it). Off by default. |
 | **Votes** | The two vote numbers, bottom-right, while zoomed. Read as clean text; if a reading is unsure a picture of the numbers is shown instead. On by default. |
 | **Names** | Each contestant's name: top-left when zoomed into Window 1 / 2, and above each window in 1 + 2. On by default. |
 | **Streamer** | A live copy of the streamer, bottom-left, while zoomed. On by default. |
