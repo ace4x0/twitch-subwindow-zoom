@@ -1133,14 +1133,14 @@
   const MOTION_W = 64, MOTION_H = 36;
   const MOTION_PIXEL_DELTA = 8;     // luma change that counts as "this pixel changed"
   const MOTION_FRACTION = 0.01;     // >1% of pixels changed = moving this check
-  // Switch speed (toolbar "Speed" button; checks run every 0.4 s):
+  // Switch delay (menu "Switch delay": Short / Medium / Long; checks run every 0.4 s):
   //   hits   = checks of movement to call a window playing
   //   misses = checks of stillness to call it frozen
   //   leave  = checks the new view must stay wanted before leaving a zoomed view
   const SPEEDS = {
-    quick:  { hits: 1, misses: 3, leave: 4,  label: 'Quick' },   // ~0.4 s in, ~1.6 s out
-    normal: { hits: 2, misses: 5, leave: 8,  label: 'Normal' },  // ~0.8 s in, ~3 s out
-    steady: { hits: 4, misses: 8, leave: 15, label: 'Steady' },  // ~1.6 s in, ~6 s out
+    quick:  { hits: 1, misses: 3, leave: 4,  label: 'Short' },   // ~0.4 s in, ~1.6 s out
+    normal: { hits: 2, misses: 5, leave: 8,  label: 'Medium' },  // ~0.8 s in, ~3 s out
+    steady: { hits: 4, misses: 8, leave: 15, label: 'Long' },  // ~1.6 s in, ~6 s out
   };
   const SPEED_ORDER = ['quick', 'normal', 'steady'];
   const speed = () => SPEEDS[regions?.playSpeed] || SPEEDS.quick;
@@ -2058,7 +2058,7 @@
         <div class="tsz-mh">Auto play</div>
         ${row('playboth', I.both, '1 + 2 when both play', 'When both clips play, show them side by side instead of the full stream')}
         ${row('pausekeep', I.pause, 'Keep zoom on pause', 'When both clips are paused, stay on the current view instead of the full stream')}
-        ${seg('playspeed', I.speed, 'Speed', [['quick', 'Quick'], ['normal', 'Normal'], ['steady', 'Steady']], 'How quickly Auto play switches. Quick: fast back-and-forth. Steady: ignores short blips')}
+        ${seg('playspeed', I.speed, 'Switch delay', [['quick', 'Short'], ['normal', 'Medium'], ['steady', 'Long']], 'How long Auto play waits before switching to the window that started playing (or away from one that stopped). Short: switches right away. Long: ignores brief movement')}
         ${seg('transition', I.zoom, 'Transition', [['zoom', 'Zoom'], ['fade', 'Fade'], ['off', 'Off']], 'How the picture moves when the view changes')}
         <div class="tsz-mh">Popups go to Window 3 <span class="tsz-dot"></span></div>
         ${row('w3full', I.full, 'From full stream')}
@@ -2184,7 +2184,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pipOn: regions.pipOn, flashOn: regions.flashOn, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pipOn: regions.pipOn, flashOn: regions.flashOn, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, pickFs: regions.pickFs, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
