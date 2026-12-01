@@ -2064,7 +2064,7 @@
         ${row('flash', I.spark, 'Name flash', "Show the contestant's name big for a moment when a new one is zoomed")}
         </div>
         <div class="tsz-grp"><div class="tsz-mh">Auto play options</div>
-        ${seg('use12', I.both, 'Use 1 + 2', [['off', 'Off'], ['both', 'Both play'], ['always', 'Always']], 'When Auto play shows 1 + 2 instead of the full stream. Off: never. Both play: when both clips play, including during voting. Always: 1 + 2 whenever a single window is not playing on its own, never the full stream')}
+        ${seg('use12', I.both, 'Use 1&nbsp;+&nbsp;2', [['off', 'Off'], ['both', 'Both play'], ['always', 'Always']], 'When Auto play shows 1 + 2 instead of the full stream. Off: never. Both play: when both clips play, including during voting. Always: 1 + 2 whenever a single window is not playing on its own, never the full stream')}
         ${row('pausekeep', I.pause, 'Keep zoom on pause', 'When both clips are paused, stay on the current view instead of the full stream')}
         ${seg('playspeed', I.speed, 'Switch delay', [['quick', 'Short'], ['normal', 'Medium'], ['steady', 'Long']], 'How long Auto play waits before switching to the window that started playing (or away from one that stopped). Short: switches right away. Long: ignores brief movement')}
         </div>
