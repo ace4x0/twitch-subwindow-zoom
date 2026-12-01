@@ -2018,9 +2018,20 @@
 
   // ---- First-time tips ----
   let tipsEl = null, tipsState = 'unknown';
+  // Centre the welcome on the part of the player you can see, below a site banner.
+  function placeTips() {
+    if (!tipsEl || tipsEl.hidden || !host) return;
+    const hr = host.getBoundingClientRect(), vb = visibleBox();
+    const room = parseFloat(host.style.getPropertyValue('--tsz-top')) || 0;
+    const top = Math.max(vb.top - hr.top, room), bottom = vb.top - hr.top + vb.height;
+    Object.assign(tipsEl.style, { left: vb.left - hr.left + vb.width / 2 + 'px', top: (top + bottom) / 2 + 'px',
+      maxHeight: Math.max(120, bottom - top - 24) + 'px' });
+  }
   function showTips() {
     if (!tipsEl) return;
     updateWelcome(); clearSiteBanner();
+    tipsEl.hidden = false;
+    placeTips();
     tipsEl.hidden = false;
     tipsState = 'shown';
   }
@@ -2407,6 +2418,8 @@
     const b = hoverBtns?.play;
     if (!b || !video) return;
     const paused = video.paused;
+    // crump.gg shows its own play button over a paused video: leave that one
+    b.classList.toggle('tsz-play-off', SITE === 'crump' && paused);
     if (b.dataset.paused === String(paused)) return;
     b.dataset.paused = String(paused);
     b.innerHTML = paused
@@ -2579,6 +2592,7 @@
     if (!host) return;
     if (e) { updateHover(e); updateHints(e); }
     clearSiteBanner();
+    placeTips();
     host.classList.toggle('tsz-offsite', !barWanted());
     if (!barWanted()) { host.classList.remove('tsz-show'); return; }
     host.classList.add('tsz-show');
@@ -2665,7 +2679,7 @@
     // Layout keeps settling after the fullscreen switch; re-centre a few times.
     [100, 300, 800].forEach((ms) => setTimeout(applyZoom, ms));
   });
-  window.addEventListener('resize', () => applyZoom());
+  window.addEventListener('resize', () => { applyZoom(); placeTips(); });
 
   document.addEventListener('keydown', (e) => {
     if (!host || !e.altKey || e.ctrlKey || e.metaKey) return;
