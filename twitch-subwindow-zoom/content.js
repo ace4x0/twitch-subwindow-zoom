@@ -119,6 +119,7 @@
     const from = lastView, fromP = lastPieces;
     applyZoomNow();
     const to = active;
+    if (from !== to) hideHover();   // a corner / Full stream button belongs to the old view
     let toP = null;
     try { toP = viewPieces(to); } catch (e) { toP = null; }
     if (from !== to && fromP && toP && transitionMode() !== 'off' && !cal && !showGuides && !document.hidden) {
@@ -1489,6 +1490,7 @@
   async function select(n, { shift = false } = {}) {
     if (cal) endCalibrate();
     let fullscreen = pickFs() !== shift;
+    hideHover();
     // Switching between zoomed views keeps whatever size you're watching at.
     if (active !== 0 && !document.fullscreenElement && !shift) fullscreen = false;
     active = (n === active) ? 0 : n;
@@ -2257,6 +2259,7 @@
 
   // Like picking a view from the toolbar, but without the fullscreen request.
   function setView(n) {
+    hideHover();
     active = n; autoSwitched = null; viewIsAuto = false;
     w3Dismissed = w3Seen; playHold = lastPlayState;
     applyZoom();
@@ -2324,14 +2327,16 @@
       ['1', '⛶ Fullscreen', 'Fullscreen window 1'],
       ['2', '⛶ Fullscreen', 'Fullscreen window 2'],
       ['both', '1 + 2', 'Window 1 and 2 side by side'],
+      ['full', 'Full stream', 'Back to the full stream (Alt+0)'],
     ]) {
       const b = document.createElement('button');
-      b.className = 'tsz-hoverbtn' + (k === 'both' ? ' tsz-hoverbtn-mid' : '');
+      b.className = 'tsz-hoverbtn' + (k === 'both' || k === 'full' ? ' tsz-hoverbtn-mid' : '');
       b.textContent = label;
       b.title = title;
       swallow(b);
       b.addEventListener('click', (e) => {
         hideHover();
+        if (k === 'full') { fromBoth = false; setView(0); return; }
         select(k === 'both' ? BOTH : Number(k), { shift: e.shiftKey });
       });
       host.appendChild(b);
@@ -2354,6 +2359,18 @@
   }
   function updateHover(e) {
     if (!hoverBtns) return;
+    // 1 + 2: a "Full stream" button in the black space under the windows
+    // (clicking the black space itself is a normal player click).
+    if (active === BOTH && bothCanvas && bothDst.length && !cal) {
+      const cr = bothCanvas.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      const sx = cr.width / bothCanvas.width;
+      const bot = cr.top - hr.top + Math.max(...bothDst.map((d) => d.y + d.h)) * sx;
+      const room = hr.height - bot;
+      Object.assign(hoverBtns.full.style, { left: hr.width / 2 + 'px',
+        top: (room > 90 ? bot + 36 : bot - 30) + 'px' });   // under the windows, else just inside them
+      for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === 'full');
+      return;
+    }
     if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !R(1) || !R(2)) return hideHover();
     const hr = host.getBoundingClientRect();
     const mx = e.clientX - hr.left, my = e.clientY - hr.top;
