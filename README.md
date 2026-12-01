@@ -80,6 +80,7 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Popup copy** | While zoomed on Window 1 or 2, a live copy of the popup (Window 3) top-right when one appears. On by default. |
 | **Other window** | While zoomed on Window 1 or 2, a small live view of the other window, top-right. Click it to switch. On by default. |
 | **Name flash** | The contestant's name shows big in the middle for a moment when a new one is zoomed. On by default. |
+| **1 + 2 instead of full stream** | Auto play: show 1 + 2 wherever it would go back to the full stream (both clips playing, both paused, voting open); it still zooms into whichever window is playing on its own. Only while the contest layout is on screen. Off by default. |
 | **1 + 2 when both play** | Auto play: when both clips are playing, and while voting is open, show 1 + 2 instead of the full stream. Off by default. |
 | **Keep zoom on pause** | Auto play: when both clips are paused, stay on the current view until a clip plays again. Off by default. |
 | **Switch delay** | Auto play: how long it waits before switching to the window that started playing (or away from one that stopped): **Short** (default, switches right away), **Medium** or **Long** (ignores brief movement). |

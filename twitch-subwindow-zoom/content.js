@@ -1247,13 +1247,15 @@
     // side, and their motion flickers, so ignore it and stay on the full
     // stream (or 1 + 2 with that option on) until the next pair comes up.
     // Both playing: full stream, or 1 + 2 if that option is on. Neither: full stream.
-    const want = voting ? (regions.playBoth === true ? BOTH : 0)
-      : m1 && !m2 ? 1 : m2 && !m1 ? 2 : m1 && m2 && regions.playBoth === true ? BOTH : 0;
+    // "1 + 2 instead of full stream": 1 + 2 wherever the full stream would be.
+    const home = regions.homeBoth === true ? BOTH : 0;
+    const both = regions.playBoth === true ? BOTH : home;
+    const want = voting ? both : m1 && !m2 ? 1 : m2 && !m1 ? 2 : m1 && m2 ? both : home;
     const current = active === 3 && autoSwitched !== null ? autoSwitched : active;
     if (current === want) { leaveWant = null; leaveCount = 0; return; }
     // "Keep zoom on pause": neither clip playing -> stay on the current view
     // until one starts again (instead of going to the full stream).
-    if (want === 0 && !m1 && !m2 && current !== 0 && regions.pauseKeep === true) { leaveWant = null; leaveCount = 0; return; }
+    if (want === home && !m1 && !m2 && current !== home && regions.pauseKeep === true) { leaveWant = null; leaveCount = 0; return; }
     // Zooming in is quick; leaving a zoomed window waits until the new choice
     // has held for ~3 s, so a quiet moment or a blip in the other window
     // doesn't throw you out of a video that's still playing.
@@ -1554,8 +1556,8 @@
       const on = regions.autoPlay !== false;
       ap.classList.toggle('tsz-on', on);
       setTitle(ap, 'Zoom whichever of Window 1 / 2 is playing; ' +
-        (regions.playBoth === true ? '1 + 2 when both are; ' : 'full stream when both are; ') +
-        (regions.pauseKeep === true ? 'stays put when neither is. ' : 'full stream when neither is. ') +
+        (regions.homeBoth === true || regions.playBoth === true ? '1 + 2 when both are; ' : 'full stream when both are; ') +
+        (regions.pauseKeep === true ? 'stays put when neither is. ' : regions.homeBoth === true ? '1 + 2 when neither is. ' : 'full stream when neither is. ') +
         'Picking a view yourself pauses it until that changes. ' + (on ? playStatus || 'Checking...' : 'Off'));
     }
     const apOff = regions.autoPlay === false;
@@ -1563,7 +1565,8 @@
       const b = bar.querySelector(`[data-act="${act}"]:not([data-v])`);
       if (b) { b.classList.toggle('tsz-on', !!on); b.disabled = dis; }
     };
-    sw('playboth', regions.playBoth === true, apOff);
+    sw('homeboth', regions.homeBoth === true, apOff);
+    sw('playboth', regions.playBoth === true || regions.homeBoth === true, apOff || regions.homeBoth === true);
     sw('pausekeep', regions.pauseKeep === true, apOff);
     sw('pip', regions.pipOn !== false);
     sw('flash', regions.flashOn !== false);
@@ -2058,6 +2061,7 @@
         ${row('flash', I.spark, 'Name flash', "Show the contestant's name big for a moment when a new one is zoomed")}
         </div>
         <div class="tsz-grp"><div class="tsz-mh">Auto play options</div>
+        ${row('homeboth', I.both, '1 + 2 instead of full stream', 'Auto play shows 1 + 2 wherever it would go back to the full stream (both clips playing, both paused, voting); it still zooms into the one that plays')}
         ${row('playboth', I.both, '1 + 2 when both play', 'When both clips play, show them side by side instead of the full stream')}
         ${row('pausekeep', I.pause, 'Keep zoom on pause', 'When both clips are paused, stay on the current view instead of the full stream')}
         ${seg('playspeed', I.speed, 'Switch delay', [['quick', 'Short'], ['normal', 'Medium'], ['steady', 'Long']], 'How long Auto play waits before switching to the window that started playing (or away from one that stopped). Short: switches right away. Long: ignores brief movement')}
@@ -2140,6 +2144,11 @@
         applyZoom();
       }
       else if (b.dataset.act === 'w3both') { regions.autoSwitchBoth = regions.autoSwitchBoth === false; saveRegions(); applyZoom(); }
+      else if (b.dataset.act === 'homeboth') {
+        regions.homeBoth = regions.homeBoth !== true;
+        saveRegions();
+        updateButtons();
+      }
       else if (b.dataset.act === 'playboth') {
         regions.playBoth = regions.playBoth !== true;
         saveRegions();
@@ -2191,7 +2200,7 @@
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
       else if (b.dataset.act === 'defaults') {
-        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, pipOn: regions.pipOn, flashOn: regions.flashOn, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, pickFs: regions.pickFs, settingsVersion: regions.settingsVersion, custom: {} };
+        regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, homeBoth: regions.homeBoth, pipOn: regions.pipOn, flashOn: regions.flashOn, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, pickFs: regions.pickFs, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
         applyZoom();
       }
