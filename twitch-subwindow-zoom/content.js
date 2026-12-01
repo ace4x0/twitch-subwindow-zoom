@@ -1143,7 +1143,7 @@
     steady: { hits: 4, misses: 8, leave: 15, label: 'Steady' },  // ~1.6 s in, ~6 s out
   };
   const SPEED_ORDER = ['quick', 'normal', 'steady'];
-  const speed = () => SPEEDS[regions?.playSpeed] || SPEEDS.normal;
+  const speed = () => SPEEDS[regions?.playSpeed] || SPEEDS.quick;
   const DOMINANCE = 4;              // both "moving" but one changes 4x more...
   const FLICKER_MAX = 0.03;         // ...AND the weaker one averages under 3%: it's just flicker
                                     // (a calm but real video was seen at ~16%, flicker ~1-3%)
@@ -1577,7 +1577,7 @@
     sw('score', scoreOpen);
     sw('menu', host?.classList.contains('tsz-menu-open'));
     sw('guides', showGuides);
-    const curSpeed = regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal';
+    const curSpeed = regions.playSpeed in SPEEDS ? regions.playSpeed : 'quick';
     bar.querySelectorAll('[data-act="playspeed"][data-v]').forEach((b) => {
       b.classList.toggle('tsz-on', b.dataset.v === curSpeed);
       b.disabled = apOff;
@@ -2150,7 +2150,7 @@
         updateButtons();
       }
       else if (b.dataset.act === 'playspeed') {
-        const i = SPEED_ORDER.indexOf(regions.playSpeed in SPEEDS ? regions.playSpeed : 'normal');
+        const i = SPEED_ORDER.indexOf(regions.playSpeed in SPEEDS ? regions.playSpeed : 'quick');
         regions.playSpeed = b.dataset.v || SPEED_ORDER[(i + 1) % SPEED_ORDER.length];
         saveRegions();
         updateButtons();

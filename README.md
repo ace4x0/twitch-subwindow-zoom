@@ -82,7 +82,7 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Name flash** | The contestant's name shows big in the middle for a moment when a new one is zoomed. On by default. |
 | **1 + 2 when both play** | Auto play: when both clips are playing, and while voting is open, show 1 + 2 instead of the full stream. Off by default. |
 | **Keep zoom on pause** | Auto play: when both clips are paused, stay on the current view until a clip plays again. Off by default. |
-| **Speed** | How quickly Auto play switches: **Quick** (fast back-and-forth), **Normal** (default) or **Steady** (ignores short blips). |
+| **Speed** | How quickly Auto play switches: **Quick** (default, fast back-and-forth), **Normal** or **Steady** (ignores short blips). |
 | **Transition** | How the picture moves when the view changes: **Zoom** (default) glides in and out and slides between windows, **Fade** cross-fades, **Off** cuts. |
 | **Popups go to Window 3** | From full stream / Window 1 / Window 2 / 1 + 2: switch to Window 3 when a popup appears and back when it leaves. The dot turns green while a popup is seen. All on by default (from the full stream: on while Auto play is on). |
 | **Set 1 / 2 / 3, Set votes, Set streamer** | Drag a box over the video to define that area (saved per channel). |
