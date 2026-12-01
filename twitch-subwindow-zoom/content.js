@@ -2301,10 +2301,10 @@
       const hit = bothDst.findIndex((d) =>
         e.clientX >= cr.left + d.x * sx && e.clientX <= cr.left + (d.x + d.w) * sx &&
         e.clientY >= cr.top + d.y * sx && e.clientY <= cr.top + (d.y + d.h) * sx);
-      // Black space around the windows: an ordinary click on the player
-      // (pause / play, as it would be anywhere else). Full stream: button / Esc.
-      if (hit < 0) return;
       e.stopPropagation(); e.preventDefault();
+      // Black space around the windows: pause / play, like a click on the
+      // player anywhere else (the Full stream button leaves 1 + 2).
+      if (hit < 0) { togglePlay(); return; }
       setView(hit + 1);
       fromBoth = true;
       updateHints(null); revealBar(); // show the "click to go back" hint straight away
@@ -2316,6 +2316,14 @@
       fromBoth = false;
       setView(back);
     }
+  }
+  // Press the player's own play / pause button (so Twitch / crump.gg keep
+  // their state in step); the bare video as a fallback.
+  function togglePlay() {
+    const btn = host.querySelector('button[data-a-target="player-play-pause-button"]') ||
+      host.querySelector('button.media-button[aria-label="Play"], button.media-button[aria-label="Pause"]');
+    if (btn) btn.click();
+    else if (video) video.paused ? video.play().catch(() => {}) : video.pause();
   }
   // Twitch toggles fullscreen on double-click; don't let that fire in these views.
   function onPlayerDblClick(e) {
