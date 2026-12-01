@@ -2384,8 +2384,10 @@
     // Zoomed into a window or 1 + 2: a pause / play button in the middle
     // (a click on the picture there changes the view instead).
     if (active && !cal) {
-      const hr = host.getBoundingClientRect();
-      Object.assign(hoverBtns.play.style, { left: hr.width / 2 + 'px', top: hr.height / 2 + 'px' });
+      // centre of the part of the player you can see (Twitch's player box
+      // can reach below the window when it isn't fullscreen)
+      const hr = host.getBoundingClientRect(), vb = visibleBox();
+      Object.assign(hoverBtns.play.style, { left: vb.left - hr.left + vb.width / 2 + 'px', top: vb.top - hr.top + vb.height / 2 + 'px' });
       updatePlayBtn();
     }
     // 1 + 2: a "Full stream" button in the black space under the windows
@@ -2394,8 +2396,8 @@
       const cr = bothCanvas.getBoundingClientRect(), hr = host.getBoundingClientRect();
       const sx = cr.width / bothCanvas.width;
       const bot = cr.top - hr.top + Math.max(...bothDst.map((d) => d.y + d.h)) * sx;
-      const room = hr.height - bot;
-      Object.assign(hoverBtns.full.style, { left: hr.width / 2 + 'px',
+      const vb = visibleBox(), room = vb.top - hr.top + vb.height - bot;
+      Object.assign(hoverBtns.full.style, { left: vb.left - hr.left + vb.width / 2 + 'px',
         top: (room > 90 ? bot + 36 : bot - 30) + 'px' });   // under the windows, else just inside them
       for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === 'full' || k === 'play');
       return;
