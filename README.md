@@ -63,7 +63,7 @@ The toolbar uses small pictures; hover any button for what it does.
 | **1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = the top-right popup. Shift-click = zoom without fullscreen. Click again to toggle off. |
 | **Two boxes** = 1 + 2 (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
 | **Full stream** (Alt+0) | Back to the normal view. |
-| **▶ Auto** | Auto play: zooms whichever of Window 1 / 2 is playing; full stream when both or neither are. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
+| **▶ Auto** | Auto play: zooms whichever of Window 1 / 2 is playing; full stream when both or neither are. Once voting opens (the votes move past 0 - 0) it stops zooming in and stays on the full stream (or 1 + 2, see below) until the next pair comes up. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
 | **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Each stream / VOD keeps its own list, saved through reloads for 12 hours from its first round. The bin button (or **Clear rounds** in More options) wipes it. |
 | **Gear** = More options | Opens the menu below. |
 
@@ -77,7 +77,7 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Popup copy** | While zoomed on Window 1 or 2, a live copy of the popup (Window 3) top-right when one appears. On by default. |
 | **Other window** | While zoomed on Window 1 or 2, a small live view of the other window, top-right. Click it to switch. On by default. |
 | **Name flash** | The contestant's name shows big in the middle for a moment when a new one is zoomed. On by default. |
-| **1 + 2 when both play** | Auto play: when both clips are playing, show 1 + 2 instead of the full stream. Off by default. |
+| **1 + 2 when both play** | Auto play: when both clips are playing, and while voting is open, show 1 + 2 instead of the full stream. Off by default. |
 | **Keep zoom on pause** | Auto play: when both clips are paused, stay on the current view until a clip plays again. Off by default. |
 | **Speed** | How quickly Auto play switches: **Quick** (fast back-and-forth), **Normal** (default) or **Steady** (ignores short blips). |
 | **Transition** | How the picture moves when the view changes: **Zoom** (default) glides in and out and slides between windows, **Fade** cross-fades, **Off** cuts. |
