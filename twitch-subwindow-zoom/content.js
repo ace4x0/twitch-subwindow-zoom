@@ -1697,6 +1697,7 @@
     help: svg('<circle cx="10" cy="8" r="6.5"/><text x="10" y="11.4" text-anchor="middle">?</text>'),
     copy: svg('<rect x="6" y="4" width="10" height="11" rx="1.5"/><path d="M4 12V2.5A1 1 0 0 1 5 1.5h7"/>'),
     trash: svg('<path d="M3.5 4.5h13M8 4.5V2.8h4v1.7M5.2 4.5l.9 10h7.8l.9-10M8.5 7.5v4.5M11.5 7.5v4.5"/>'),
+    undo: svg('<path d="M5.2 9.5a5 5 0 1 0 1.3-4.6"/><path d="M6.6 1.8v3.4H3.2"/>'),
     keys: svg('<rect x="1.5" y="3" width="17" height="10" rx="2"/><path d="M5 6.5h1M9.5 6.5h1M14 6.5h1M6 10h8"/>'),
   };
 
@@ -2019,6 +2020,7 @@
   let tipsEl = null, tipsState = 'unknown';
   function showTips() {
     if (!tipsEl) return;
+    updateWelcome();
     tipsEl.hidden = false;
     tipsState = 'shown';
   }
@@ -2030,6 +2032,49 @@
     }
     if (tipsState === 'todo' && host && tipsEl && layoutOK && barWanted() && !cal) showTips();
   }
+
+  // Every setting for this channel back to how it came (areas too).
+  function restoreDefaults() {
+    regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), custom: {}, settingsVersion: 5,
+                autoSwitch0: false, autoSwitch1: true, autoSwitch2: true, popupOn: true };
+    saveRegions();
+    showGuides = false;
+    active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = null; fromBoth = false; viewIsAuto = false;
+    applyZoom(); updateButtons(); updateWelcome();
+  }
+
+  // Welcome: the three ways to watch, as pictures; picking one sets Auto play.
+  const WATCH_MODES = {
+    follow: { autoPlay: true, homeBoth: false },
+    side: { autoPlay: true, homeBoth: true, playBoth: false },
+    manual: { autoPlay: false },
+  };
+  const watchMode = () => regions?.autoPlay === false ? 'manual' : regions?.homeBoth === true ? 'side' : 'follow';
+  function pickWatchMode(m) {
+    Object.assign(regions, WATCH_MODES[m]);
+    playHold = null;
+    if (m === 'manual' && viewIsAuto) { active = 0; autoSwitched = null; viewIsAuto = false; applyZoom(); }
+    saveRegions(); updateButtons(); updateWelcome();
+  }
+  function updateWelcome() {
+    tipsEl?.querySelectorAll('[data-mode]').forEach((c) => c.classList.toggle('tsz-pick', c.dataset.mode === watchMode()));
+  }
+  // Little pictures of each view (16:9).
+  const PIC = {
+    full: `<svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" class="bg"/>
+      <rect x="32" y="22" width="56" height="40" rx="2" class="win"/><rect x="104" y="22" width="56" height="40" rx="2" class="win"/>
+      <rect x="44" y="12" width="32" height="6" rx="2" class="tag1"/><rect x="116" y="12" width="32" height="6" rx="2" class="tag2"/>
+      <circle cx="16" cy="66" r="11" class="me"/><rect x="5" y="76" width="22" height="14" rx="5" class="me"/>
+      <text x="74" y="74" class="v1">12</text><text x="108" y="74" class="v2">9</text></svg>`,
+    zoom: `<svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" class="win"/>
+      <rect x="8" y="7" width="40" height="9" rx="2" class="tag1"/>
+      <rect x="118" y="7" width="34" height="20" rx="2" class="pip"/>
+      <circle cx="18" cy="68" r="9" class="me"/><rect x="9" y="76" width="18" height="14" rx="4" class="me"/>
+      <text x="118" y="82" class="v1">12</text><text x="138" y="82" class="v2">9</text></svg>`,
+    side: `<svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" class="bg"/>
+      <rect x="2" y="24" width="77" height="44" rx="2" class="win"/><rect x="81" y="24" width="77" height="44" rx="2" class="win"/>
+      <rect x="22" y="13" width="36" height="7" rx="2" class="tag1"/><rect x="101" y="13" width="36" height="7" rx="2" class="tag2"/></svg>`,
+  };
 
   function buildBar() {
     bar = document.createElement('div');
@@ -2086,11 +2131,12 @@
           <button data-set="votes" title="Draw boxes around the left then right vote number">Set votes</button>
           <button data-set="streamer" title="Draw a box around the streamer">Set streamer</button>
           <button data-act="guides" title="Outline every saved area on the full stream so you can check they line up">Show boxes</button>
-          <button data-act="defaults" title="Restore default areas for this channel">Defaults</button>
+          <button data-act="defaults" title="Put the areas back to the built-in ones (other settings stay)">Reset areas</button>
         </div>
         </div>
         <button class="tsz-row tsz-plain" data-act="clearrounds" title="Wipe the Rounds list for this stream / VOD">${I.trash}<span>Clear rounds</span></button>
-        <button class="tsz-row tsz-plain" data-act="tips">${I.help}<span>Show tips</span></button>
+        <button class="tsz-row tsz-plain" data-act="restore" title="Put every setting for this channel back to how it came, the areas too (click twice)">${I.undo}<span>Restore defaults</span></button>
+        <button class="tsz-row tsz-plain" data-act="tips">${I.help}<span>Show welcome</span></button>
       </div>`;
     swallow(bar);
     bar.addEventListener('click', (e) => {
@@ -2198,6 +2244,11 @@
         applyZoom();
       }
       else if (b.dataset.act === 'reset') { active = 0; autoSwitched = null; w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false; applyZoom(); }
+      else if (b.dataset.act === 'restore') {
+        const label = b.querySelector('span');
+        confirmClick(b, 'armed', () => { restoreDefaults(); label.textContent = 'Defaults restored'; setTimeout(() => { label.textContent = 'Restore defaults'; }, 2000); });
+        if (b.dataset.armed) { label.textContent = 'Click again to restore'; setTimeout(() => { if (label.textContent === 'Click again to restore') label.textContent = 'Restore defaults'; }, 3000); }
+      }
       else if (b.dataset.act === 'defaults') {
         regions = { ...clone(DEFAULT_REGIONS[channel] || FALLBACK), meterOn: regions.meterOn, streamerOn: regions.streamerOn, namesOn: regions.namesOn, autoSwitch2: regions.autoSwitch2, popupOn: regions.popupOn, autoSwitch1: regions.autoSwitch1, autoSwitch0: regions.autoSwitch0, autoSwitchBoth: regions.autoSwitchBoth, autoPlay: regions.autoPlay, autoSwitchPlay: regions.autoSwitchPlay, playBoth: regions.playBoth, homeBoth: regions.homeBoth, pipOn: regions.pipOn, flashOn: regions.flashOn, pauseKeep: regions.pauseKeep, transition: regions.transition, playSpeed: regions.playSpeed, pickFs: regions.pickFs, settingsVersion: regions.settingsVersion, custom: {} };
         saveRegions();
@@ -2255,13 +2306,20 @@
     tipsEl = document.createElement('div');
     tipsEl.className = 'tsz-tips';
     tipsEl.hidden = true;
-    tipsEl.innerHTML = `<div class="tsz-tips-h">Sub-Window Zoom tips</div>
-      <div class="tsz-tip">${ICONS.win(1)}<span><b>Click a window</b> to zoom into it. Click again to go back.</span></div>
-      <div class="tsz-tip">${ICONS.auto}<span><b>Auto</b> zooms whichever clip is playing. Popups open in Window 3 by themselves.</span></div>
-      <div class="tsz-tip">${ICONS.trophy}<span><b>Rounds</b> lists each matchup's final votes (best effort, read from the video); copy it as a picture.</span></div>
-      <div class="tsz-tip">${ICONS.gear}<span><b>More options:</b> what shows while zoomed, Auto play speed, transitions.</span></div>
-      <div class="tsz-tip">${ICONS.keys}<span><b>Keys:</b> Alt+1 / 2 / 3, Alt+4 for 1 + 2, Alt+0 for the full stream.</span></div>
-      <button class="tsz-tips-ok">Got it</button>`;
+    tipsEl.innerHTML = `<div class="tsz-tips-h">Welcome to Sub-Window Zoom</div>
+      <div class="tsz-tips-sub">It zooms into the contest windows for you. How would you like to watch?</div>
+      <div class="tsz-modes">
+        <button class="tsz-mode" data-mode="follow">${PIC.zoom}<b>Follow the clip</b><span>Auto zooms into whichever window is playing, back to the full stream between clips.</span></button>
+        <button class="tsz-mode" data-mode="side">${PIC.side}<b>Side by side</b><span>Both windows big, next to each other; zooms in when only one plays.</span></button>
+        <button class="tsz-mode" data-mode="manual">${PIC.full}<b>I'll pick</b><span>The normal stream. Click a window or a toolbar button to zoom yourself.</span></button>
+      </div>
+      <div class="tsz-tip">${ICONS.win(1)}<span><b>Click a window</b> to zoom into it; click again to go back. The <b>toolbar</b> appears at the top when you move the mouse.</span></div>
+      <div class="tsz-tip">${ICONS.popup}<span><b>Popups</b> (gift alerts) open in Window 3 by themselves.</span></div>
+      <div class="tsz-tip">${ICONS.trophy}<span><b>Rounds</b> lists each matchup's final votes (best effort, read from the video).</span></div>
+      <div class="tsz-tip">${ICONS.gear}<span><b>More options</b> has everything else; this screen is there as <b>Show welcome</b>.</span></div>
+      <button class="tsz-tips-ok">Start watching</button>`;
+    tipsEl.querySelectorAll('[data-mode]').forEach((c) => c.addEventListener('click', () => pickWatchMode(c.dataset.mode)));
+    updateWelcome();
     swallow(tipsEl);
     tipsEl.querySelector('.tsz-tips-ok').addEventListener('click', () => {
       tipsEl.hidden = true;
