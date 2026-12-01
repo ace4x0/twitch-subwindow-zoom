@@ -1866,7 +1866,7 @@
     if (c1.sig !== curSigs[0] || c2.sig !== curSigs[1]) {
       curSigs = [c1.sig, c2.sig];
       const prev = curRound;
-      if (prev) settleRound(prev, false);
+      if (prev) { settleRound(prev, false); renderScore(); saveRounds(); }
       curRound = rounds.find((r) => sigDiff(r.sig1, c1.sig) <= 0.5 && sigDiff(r.sig2, c2.sig) <= 0.5) || null;
       if (!curRound) {
         curRound = { sig1: c1.sig, sig2: c2.sig, img1: copyCanvas(c1), img2: copyCanvas(c2), L: 0, R: 0, n: 0,
@@ -2298,8 +2298,10 @@
       const hit = bothDst.findIndex((d) =>
         e.clientX >= cr.left + d.x * sx && e.clientX <= cr.left + (d.x + d.w) * sx &&
         e.clientY >= cr.top + d.y * sx && e.clientY <= cr.top + (d.y + d.h) * sx);
+      // Black space around the windows: an ordinary click on the player
+      // (pause / play, as it would be anywhere else). Full stream: button / Esc.
+      if (hit < 0) return;
       e.stopPropagation(); e.preventDefault();
-      if (hit < 0) { setView(0); return; } // black space around the windows -> full stream
       setView(hit + 1);
       fromBoth = true;
       updateHints(null); revealBar(); // show the "click to go back" hint straight away
@@ -2401,7 +2403,7 @@
     const back = active === 1 || active === 2 || active === 3;
     const inBothView = active === BOTH;
     hintPill.textContent = inBothView
-      ? 'Click a window to zoom · click the black space for the full stream'
+      ? 'Click a window to zoom it'
       : fromBoth ? 'Click anywhere to go back to 1 + 2' : 'Click anywhere to go back to the full stream';
     hintPill.classList.toggle('tsz-hint-on', back || inBothView);
     host.classList.toggle('tsz-cur-in', !!box);
