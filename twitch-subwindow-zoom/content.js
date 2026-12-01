@@ -2020,7 +2020,7 @@
   let tipsEl = null, tipsState = 'unknown';
   function showTips() {
     if (!tipsEl) return;
-    updateWelcome();
+    updateWelcome(); clearSiteBanner();
     tipsEl.hidden = false;
     tipsState = 'shown';
   }

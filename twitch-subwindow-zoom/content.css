@@ -351,8 +351,8 @@
 
 /* ---- First-time tips ---- */
 .tsz-tips {
-  position: absolute; z-index: 2147483001; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(600px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto; box-sizing: border-box; padding: 16px 18px 14px;
+  position: absolute; z-index: 2147483001; left: 50%; top: calc(50% + var(--tsz-top, 0px) / 2); transform: translate(-50%, -50%);
+  width: min(600px, calc(100% - 32px)); max-height: calc(100% - 24px - var(--tsz-top, 0px));   /* below a site banner (crump.gg) */ overflow-y: auto; box-sizing: border-box; padding: 16px 18px 14px;
   border-radius: 10px; background: rgba(14, 14, 16, 0.96); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
   color: #efeff1; font: 500 13px/1.4 Inter, Roobert, Arial, sans-serif;
 }
