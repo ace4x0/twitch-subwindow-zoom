@@ -104,10 +104,22 @@
   // The area the zoomed window should fill: the player, trimmed to what is
   // actually on screen (in fullscreen Twitch's player box can extend past the
   // screen, which pushed the zoom off-centre).
+  const clipCache = { host: null, t: 0, els: [] };
   function visibleBox() {
     const boxes = [host.getBoundingClientRect(),
                    { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }];
     if (document.fullscreenElement) boxes.push(document.fullscreenElement.getBoundingClientRect());
+    // a parent that clips its contents (Twitch keeps a 16:9 player box and
+    // cuts it off when the window is short and wide)
+    const now = performance.now();
+    if (clipCache.host !== host || now - clipCache.t > 250) {
+      clipCache.host = host; clipCache.t = now; clipCache.els = [];
+      for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') clipCache.els.push(el);
+      }
+    }
+    for (const el of clipCache.els) boxes.push(el.getBoundingClientRect());
     const left = Math.max(...boxes.map((b) => b.left));
     const top = Math.max(...boxes.map((b) => b.top));
     const right = Math.min(...boxes.map((b) => b.right));
