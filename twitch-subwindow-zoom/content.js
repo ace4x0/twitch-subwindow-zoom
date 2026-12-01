@@ -2059,9 +2059,16 @@
         ${row('meter', I.votes, 'Votes', 'The two vote numbers, bottom-right')}
         ${row('names', I.tag, 'Names', "The contestant's name, top-left")}
         ${row('streamer', I.person, 'Streamer', 'The streamer, bottom-left')}
-        ${row('popup', I.popup, 'Popup copy', 'A copy of the popup (Window 3) top-right when one appears')}
         ${row('pip', I.pip, 'Other window', 'A small live view of the other window; click it to switch')}
         ${row('flash', I.spark, 'Name flash', "Show the contestant's name big for a moment when a new one is zoomed")}
+        </div>
+        <div class="tsz-grp"><div class="tsz-mh">Popups <span class="tsz-dot"></span></div>
+        ${row('popup', I.popup, 'Copy while zoomed', 'While zoomed on Window 1 or 2, a live copy of the popup (Window 3) top-right when one appears. Separate from switching to Window 3 below')}
+        <div class="tsz-msub">Switch to Window 3 from</div>
+        ${row('w3full', I.full, 'Full stream')}
+        ${row('auto13', I.win(1), 'Window 1')}
+        ${row('auto3', I.win(2), 'Window 2')}
+        ${row('w3both', I.both, '1 + 2')}
         </div>
         <div class="tsz-grp"><div class="tsz-mh">Auto play options</div>
         ${seg('use12', I.both, 'Use 1&nbsp;+&nbsp;2', [['off', 'Off'], ['both', 'Both play'], ['always', 'Always']], 'When Auto play shows 1 + 2 instead of the full stream. Off: never. Both play: when both clips play, including during voting (if the streamer forgets to pause one clip while the other plays, both count as playing, so it shows 1 + 2 then too). Always: 1 + 2 whenever a single window is not playing on its own, never the full stream')}
@@ -2070,12 +2077,6 @@
         </div>
         <div class="tsz-grp"><div class="tsz-mh">Animation</div>
         ${seg('transition', I.zoom, 'Transition', [['zoom', 'Zoom'], ['fade', 'Fade'], ['off', 'Off']], 'How the picture moves whenever the view changes, picked by you or by Auto play')}
-        </div>
-        <div class="tsz-grp"><div class="tsz-mh">Popups go to Window 3 <span class="tsz-dot"></span></div>
-        ${row('w3full', I.full, 'From full stream')}
-        ${row('auto13', I.win(1), 'From Window 1')}
-        ${row('auto3', I.win(2), 'From Window 2')}
-        ${row('w3both', I.both, 'From 1 + 2')}
         </div>
         <div class="tsz-grp"><div class="tsz-mh">Areas</div>
         <div class="tsz-grid">

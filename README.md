@@ -77,14 +77,14 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Votes** | The two vote numbers, bottom-right, while zoomed. Read as clean text; if a reading is unsure a picture of the numbers is shown instead. On by default. |
 | **Names** | Each contestant's name: top-left when zoomed into Window 1 / 2, and above each window in 1 + 2. On by default. |
 | **Streamer** | A live copy of the streamer, bottom-left, while zoomed. On by default. |
-| **Popup copy** | While zoomed on Window 1 or 2, a live copy of the popup (Window 3) top-right when one appears. On by default. |
 | **Other window** | While zoomed on Window 1 or 2, a small live view of the other window, top-right. Click it to switch. On by default. |
 | **Name flash** | The contestant's name shows big in the middle for a moment when a new one is zoomed. On by default. |
+| **Popups: Copy while zoomed** | While zoomed on Window 1 or 2, a live copy of the popup (Window 3) top-right when one appears. Separate from switching to Window 3. On by default. |
+| **Popups: Switch to Window 3 from** | Full stream / Window 1 / Window 2 / 1 + 2: switch to Window 3 when a popup appears and back when it leaves. The dot by **Popups** turns green while a popup is seen. All on by default (from the full stream: on while Auto play is on). Turning these off still leaves the copy above. |
 | **Use 1 + 2** | Auto play: when to show 1 + 2 instead of the full stream. **Off** (default): never. **Both play**: when both clips are playing, which includes voting (if the streamer forgets to pause one clip while the other plays, both count as playing, so it shows 1 + 2 then too). **Always**: 1 + 2 whenever a single window isn't playing on its own, so it never goes back to the full stream (while the contest layout is on screen). |
 | **Keep zoom on pause** | Auto play: when both clips are paused, stay on the current view until a clip plays again. Off by default. |
 | **Switch delay** | Auto play: how long it waits before switching to the window that started playing (or away from one that stopped): **Short** (default, switches right away), **Medium** or **Long** (ignores brief movement). |
 | **Transition** (Animation) | How the picture moves whenever the view changes, picked by you or by Auto play: **Zoom** (default) glides in and out and slides between windows, **Fade** cross-fades, **Off** cuts. |
-| **Popups go to Window 3** | From full stream / Window 1 / Window 2 / 1 + 2: switch to Window 3 when a popup appears and back when it leaves. The dot turns green while a popup is seen. All on by default (from the full stream: on while Auto play is on). |
 | **Set 1 / 2 / 3, Set votes, Set streamer** | Drag a box over the video to define that area (saved per channel). |
 | **Show boxes** | Outline every saved area on the full stream so you can check they line up. |
 | **Defaults** | Restore the built-in areas. |
