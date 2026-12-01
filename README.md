@@ -42,6 +42,12 @@ icon on the extension in your browser's extensions page (the popup has a button
 that opens it), then reload the Twitch tab.
 
 ## Use
+The first time the contest is on screen, a welcome screen shows the three ways to
+watch, with a picture of each: **Follow the clip** (Auto zooms into whichever window
+is playing), **Side by side** (1 + 2, zooming in when only one plays) or **I'll pick**
+(the normal stream; you zoom yourself). Pick one; you can change it any time in
+More options, and **Show welcome** brings the screen back.
+
 Move the mouse over the player — a toolbar appears at the top centre and hides
 itself after 2.5 s without movement. It only appears on the channels listed in the
 extension's popup (MurderCrumpet to start with; add others there), or on any
@@ -87,9 +93,10 @@ The toolbar uses small pictures; hover any button for what it does.
 | **Transition** (Animation) | How the picture moves whenever the view changes, picked by you or by Auto play: **Zoom** (default) glides in and out and slides between windows, **Fade** cross-fades, **Off** cuts. |
 | **Set 1 / 2 / 3, Set votes, Set streamer** | Drag a box over the video to define that area (saved per channel). |
 | **Show boxes** | Outline every saved area on the full stream so you can check they line up. |
-| **Defaults** | Restore the built-in areas. |
+| **Reset areas** | Put the areas back to the built-in ones (other settings stay). |
 | **Clear rounds** | Wipe the Rounds list for this stream / VOD (click twice). |
-| **Show tips** | Show the first-time tips again. |
+| **Restore defaults** | Put every setting for this channel back to how it came, the areas too (click twice). |
+| **Show welcome** | Show the welcome screen again. |
 
 Leaving fullscreen (Esc) returns to the normal view.
 
