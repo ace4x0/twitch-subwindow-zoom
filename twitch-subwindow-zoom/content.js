@@ -1565,8 +1565,11 @@
       const b = bar.querySelector(`[data-act="${act}"]:not([data-v])`);
       if (b) { b.classList.toggle('tsz-on', !!on); b.disabled = dis; }
     };
-    sw('homeboth', regions.homeBoth === true, apOff);
-    sw('playboth', regions.playBoth === true || regions.homeBoth === true, apOff || regions.homeBoth === true);
+    const use12 = regions.homeBoth === true ? 'always' : regions.playBoth === true ? 'both' : 'off';
+    bar.querySelectorAll('[data-act="use12"][data-v]').forEach((b) => {
+      b.classList.toggle('tsz-on', b.dataset.v === use12);
+      b.disabled = apOff;
+    });
     sw('pausekeep', regions.pauseKeep === true, apOff);
     sw('pip', regions.pipOn !== false);
     sw('flash', regions.flashOn !== false);
@@ -2061,8 +2064,7 @@
         ${row('flash', I.spark, 'Name flash', "Show the contestant's name big for a moment when a new one is zoomed")}
         </div>
         <div class="tsz-grp"><div class="tsz-mh">Auto play options</div>
-        ${row('homeboth', I.both, '1 + 2 instead of full stream', 'Auto play shows 1 + 2 wherever it would go back to the full stream (both clips playing, both paused, voting); it still zooms into the one that plays')}
-        ${row('playboth', I.both, '1 + 2 when both play', 'When both clips play, show them side by side instead of the full stream')}
+        ${seg('use12', I.both, 'Use 1 + 2', [['off', 'Off'], ['both', 'Both play'], ['always', 'Always']], 'When Auto play shows 1 + 2 instead of the full stream. Off: never. Both play: when both clips play, including during voting. Always: 1 + 2 whenever a single window is not playing on its own, never the full stream')}
         ${row('pausekeep', I.pause, 'Keep zoom on pause', 'When both clips are paused, stay on the current view instead of the full stream')}
         ${seg('playspeed', I.speed, 'Switch delay', [['quick', 'Short'], ['normal', 'Medium'], ['steady', 'Long']], 'How long Auto play waits before switching to the window that started playing (or away from one that stopped). Short: switches right away. Long: ignores brief movement')}
         </div>
@@ -2144,13 +2146,9 @@
         applyZoom();
       }
       else if (b.dataset.act === 'w3both') { regions.autoSwitchBoth = regions.autoSwitchBoth === false; saveRegions(); applyZoom(); }
-      else if (b.dataset.act === 'homeboth') {
-        regions.homeBoth = regions.homeBoth !== true;
-        saveRegions();
-        updateButtons();
-      }
-      else if (b.dataset.act === 'playboth') {
-        regions.playBoth = regions.playBoth !== true;
+      else if (b.dataset.act === 'use12' && b.dataset.v) {
+        regions.homeBoth = b.dataset.v === 'always';
+        regions.playBoth = b.dataset.v === 'both';
         saveRegions();
         updateButtons();
       }
