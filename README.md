@@ -45,8 +45,11 @@ that opens it), then reload the Twitch tab.
 The first time the contest is on screen, a welcome screen shows the three ways to
 watch, with a picture of each: **Follow the clip** (Auto zooms into whichever window
 is playing), **Side by side** (1 + 2, zooming in when only one plays) or **I'll pick**
-(the normal stream; you zoom yourself). Pick one; you can change it any time in
-More options, and **Show welcome** brings the screen back.
+(the normal stream; you zoom yourself). Pick one and the screen shrinks to a small
+strip in the bottom-right corner, so you can watch it work and try the others; press
+**Done** when you're happy. You can change it any time in More options, and
+**Show welcome** brings the screen back (if the contest isn't on screen then, it asks
+you to open it and press play).
 
 Move the mouse over the player — a toolbar appears at the top centre and hides
 itself after 2.5 s without movement. It only appears on the channels listed in the
