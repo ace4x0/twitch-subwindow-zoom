@@ -2317,6 +2317,17 @@
       setView(back);
     }
   }
+  function updatePlayBtn() {
+    const b = hoverBtns?.play;
+    if (!b || !video) return;
+    const paused = video.paused;
+    if (b.dataset.paused === String(paused)) return;
+    b.dataset.paused = String(paused);
+    b.innerHTML = paused
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1"/><rect x="13.5" y="5.5" width="4" height="13" rx="1"/></svg>';
+    b.title = paused ? 'Play' : 'Pause';
+  }
   // Press the player's own play / pause button (so Twitch / crump.gg keep
   // their state in step); the bare video as a fallback.
   function togglePlay() {
@@ -2336,15 +2347,17 @@
       ['2', '⛶ Fullscreen', 'Fullscreen window 2'],
       ['both', '1 + 2', 'Window 1 and 2 side by side'],
       ['full', 'Full stream', 'Back to the full stream (Alt+0)'],
+      ['play', '', 'Pause / play'],
     ]) {
       const b = document.createElement('button');
-      b.className = 'tsz-hoverbtn' + (k === 'both' || k === 'full' ? ' tsz-hoverbtn-mid' : '');
+      b.className = 'tsz-hoverbtn' + (k === 'both' || k === 'full' ? ' tsz-hoverbtn-mid' : k === 'play' ? ' tsz-hoverbtn-play' : '');
       b.textContent = label;
       b.title = title;
       swallow(b);
       b.addEventListener('click', (e) => {
-        hideHover();
+        if (k !== 'play') hideHover();
         if (k === 'full') { fromBoth = false; setView(0); return; }
+        if (k === 'play') { togglePlay(); setTimeout(updatePlayBtn, 150); revealBar(); return; }
         select(k === 'both' ? BOTH : Number(k), { shift: e.shiftKey });
       });
       host.appendChild(b);
@@ -2367,6 +2380,13 @@
   }
   function updateHover(e) {
     if (!hoverBtns) return;
+    // Zoomed into a window or 1 + 2: a pause / play button in the middle
+    // (a click on the picture there changes the view instead).
+    if (active && !cal) {
+      const hr = host.getBoundingClientRect();
+      Object.assign(hoverBtns.play.style, { left: hr.width / 2 + 'px', top: hr.height / 2 + 'px' });
+      updatePlayBtn();
+    }
     // 1 + 2: a "Full stream" button in the black space under the windows
     // (clicking the black space itself is a normal player click).
     if (active === BOTH && bothCanvas && bothDst.length && !cal) {
@@ -2376,7 +2396,11 @@
       const room = hr.height - bot;
       Object.assign(hoverBtns.full.style, { left: hr.width / 2 + 'px',
         top: (room > 90 ? bot + 36 : bot - 30) + 'px' });   // under the windows, else just inside them
-      for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === 'full');
+      for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === 'full' || k === 'play');
+      return;
+    }
+    if (active && !cal) {
+      for (const k in hoverBtns) hoverBtns[k].classList.toggle('tsz-hover-on', k === 'play');
       return;
     }
     if (!layoutOK || active || cal || showGuides || !video?.videoWidth || !R(1) || !R(2)) return hideHover();
@@ -2534,6 +2558,8 @@
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     buildBar();
     video.addEventListener('loadedmetadata', applyZoom);
+    video.addEventListener('play', updatePlayBtn);
+    video.addEventListener('pause', updatePlayBtn);
     resizeObs = new ResizeObserver(() => applyZoom());
     resizeObs.observe(host);
     applyZoom();

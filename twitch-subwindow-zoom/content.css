@@ -149,6 +149,9 @@
 }
 .tsz-hoverbtn-mid { transform: translate(-50%, -50%); background: #9147ff; }
 .tsz-hoverbtn:hover { background: #9147ff; }
+.tsz-hoverbtn-play { transform: translate(-50%, -50%); width: 64px; height: 64px; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: rgba(14, 14, 16, 0.6); }
+.tsz-hoverbtn-play svg { width: 34px; height: 34px; fill: #fff; }
 .tsz-hoverbtn-mid:hover { background: #a970ff; }
 .tsz-host.tsz-show .tsz-hoverbtn.tsz-hover-on { opacity: 0.95; pointer-events: auto; }
 
