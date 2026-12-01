@@ -2024,15 +2024,25 @@
     const hr = host.getBoundingClientRect(), vb = visibleBox();
     const room = parseFloat(host.style.getPropertyValue('--tsz-top')) || 0;
     const top = Math.max(vb.top - hr.top, room), bottom = vb.top - hr.top + vb.height;
+    const needLine = tipsEl.querySelector('.tsz-need');
+    if (needLine) needLine.hidden = layoutOK;
+    if (tipsEl.classList.contains('tsz-compact')) {
+      // bottom-right corner, clear of the player's controls (~70 px)
+      const right = vb.left - hr.left + vb.width - 12;
+      Object.assign(tipsEl.style, { left: right - tipsEl.offsetWidth / 2 + 'px',
+        top: Math.max(top + 8 + tipsEl.offsetHeight / 2, bottom - 72 - tipsEl.offsetHeight / 2) + 'px',
+        maxHeight: Math.max(120, bottom - top - 24) + 'px' });
+      return;
+    }
     Object.assign(tipsEl.style, { left: vb.left - hr.left + vb.width / 2 + 'px', top: (top + bottom) / 2 + 'px',
       maxHeight: Math.max(120, bottom - top - 24) + 'px' });
   }
   function showTips() {
     if (!tipsEl) return;
     updateWelcome(); clearSiteBanner();
+    tipsEl.classList.remove('tsz-compact');
     tipsEl.hidden = false;
     placeTips();
-    tipsEl.hidden = false;
     tipsState = 'shown';
   }
   function maybeShowTips() {
@@ -2042,6 +2052,7 @@
       return;
     }
     if (tipsState === 'todo' && host && tipsEl && layoutOK && barWanted() && !cal) showTips();
+    placeTips();
   }
 
   // Every setting for this channel back to how it came (areas too).
@@ -2066,6 +2077,7 @@
     playHold = null;
     if (m === 'manual' && viewIsAuto) { active = 0; autoSwitched = null; viewIsAuto = false; applyZoom(); }
     saveRegions(); updateButtons(); updateWelcome();
+    if (tipsEl && !tipsEl.hidden) { tipsEl.classList.add('tsz-compact'); placeTips(); }
   }
   function updateWelcome() {
     tipsEl?.querySelectorAll('[data-mode]').forEach((c) => c.classList.toggle('tsz-pick', c.dataset.mode === watchMode()));
@@ -2318,7 +2330,9 @@
     tipsEl.className = 'tsz-tips';
     tipsEl.hidden = true;
     tipsEl.innerHTML = `<div class="tsz-tips-h">Welcome to Sub-Window Zoom</div>
-      <div class="tsz-tips-sub">It zooms into the contest windows for you. How would you like to watch?</div>
+      <div class="tsz-tips-sub">It zooms into the contest windows for you. How would you like to watch? Pick one: this box moves to the corner so you can see it work, and you can try the others.</div>
+      <div class="tsz-need">Open MurderCrumpet's avatar contest (live on Twitch, or a VOD at crump.gg/vods) and press play to see each one work.</div>
+      <div class="tsz-compact-msg">Watch it work. Try another, or press Done.</div>
       <div class="tsz-modes">
         <button class="tsz-mode" data-mode="follow">${PIC.zoom}<b>Follow the clip</b><span>Auto zooms into whichever window is playing, back to the full stream between clips.</span></button>
         <button class="tsz-mode" data-mode="side">${PIC.side}<b>Side by side</b><span>Both windows big, next to each other; zooms in when only one plays.</span></button>
@@ -2328,7 +2342,7 @@
       <div class="tsz-tip">${ICONS.popup}<span><b>Popups</b> (gift alerts) open in Window 3 by themselves.</span></div>
       <div class="tsz-tip">${ICONS.trophy}<span><b>Rounds</b> lists each matchup's final votes (best effort, read from the video).</span></div>
       <div class="tsz-tip">${ICONS.gear}<span><b>More options</b> has everything else; this screen is there as <b>Show welcome</b>.</span></div>
-      <button class="tsz-tips-ok">Start watching</button>`;
+      <button class="tsz-tips-ok"><span class="tsz-ok-full">Start watching</span><span class="tsz-ok-compact">Done</span></button>`;
     tipsEl.querySelectorAll('[data-mode]').forEach((c) => c.addEventListener('click', () => pickWatchMode(c.dataset.mode)));
     updateWelcome();
     swallow(tipsEl);

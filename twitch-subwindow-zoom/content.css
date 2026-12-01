@@ -378,6 +378,19 @@
 .tsz-mode svg .v1 { fill: #6f9bff; }
 .tsz-mode svg .v2 { fill: #ff6b84; }
 @media (max-width: 520px) { .tsz-modes { grid-template-columns: 1fr; } }
+.tsz-need { margin: -4px 0 10px; padding: 7px 9px; border-radius: 6px; background: rgba(145, 71, 255, 0.18); color: #efeff1; }
+.tsz-need[hidden] { display: none; }
+.tsz-compact-msg, .tsz-ok-compact { display: none; }
+/* After a pick: a small strip in the corner, so the contest can be watched */
+.tsz-tips.tsz-compact { width: min(330px, calc(100% - 24px)); padding: 9px 10px 8px; background: rgba(14, 14, 16, 0.88); }
+.tsz-tips.tsz-compact .tsz-tips-h, .tsz-tips.tsz-compact .tsz-tips-sub, .tsz-tips.tsz-compact .tsz-need,
+.tsz-tips.tsz-compact .tsz-tip, .tsz-tips.tsz-compact .tsz-mode span, .tsz-tips.tsz-compact .tsz-ok-full { display: none; }
+.tsz-tips.tsz-compact .tsz-compact-msg { display: block; font-weight: 600; margin-bottom: 6px; }
+.tsz-tips.tsz-compact .tsz-ok-compact { display: inline; }
+.tsz-tips.tsz-compact .tsz-modes { grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 0; }
+.tsz-tips.tsz-compact .tsz-mode { padding: 4px; font-size: 10.5px; }
+.tsz-tips.tsz-compact .tsz-mode b { font-size: 11px; }
+.tsz-tips.tsz-compact .tsz-tips-ok { margin-top: 7px; padding: 4px 12px; }
 .tsz-tip { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; }
 .tsz-tip .tsz-ic { margin-top: 1px; color: #bf94ff; }
 .tsz-tips-ok { all: unset; cursor: pointer; display: block; margin: 12px 0 0 auto; padding: 6px 14px; border-radius: 5px;
