@@ -2046,26 +2046,32 @@
       <button data-act="score" title="Rounds: the final votes of each matchup">${I.trophy}</button>
       <button data-act="menu" title="More options">${I.gear}</button>
       <div class="tsz-menu">
-        <div class="tsz-mh">When you pick a view</div>
+        <div class="tsz-grp"><div class="tsz-mh">When you pick a view</div>
         ${row('pickfs', I.full, 'Also go fullscreen', 'When on, the 1 / 2 / 3 / 1 + 2 buttons and clicking a window also make the player fullscreen. Shift-click does the opposite.')}
-        <div class="tsz-mh">Show while zoomed</div>
+        </div>
+        <div class="tsz-grp"><div class="tsz-mh">Show while zoomed</div>
         ${row('meter', I.votes, 'Votes', 'The two vote numbers, bottom-right')}
         ${row('names', I.tag, 'Names', "The contestant's name, top-left")}
         ${row('streamer', I.person, 'Streamer', 'The streamer, bottom-left')}
         ${row('popup', I.popup, 'Popup copy', 'A copy of the popup (Window 3) top-right when one appears')}
         ${row('pip', I.pip, 'Other window', 'A small live view of the other window; click it to switch')}
         ${row('flash', I.spark, 'Name flash', "Show the contestant's name big for a moment when a new one is zoomed")}
-        <div class="tsz-mh">Auto play</div>
+        </div>
+        <div class="tsz-grp"><div class="tsz-mh">Auto play options</div>
         ${row('playboth', I.both, '1 + 2 when both play', 'When both clips play, show them side by side instead of the full stream')}
         ${row('pausekeep', I.pause, 'Keep zoom on pause', 'When both clips are paused, stay on the current view instead of the full stream')}
         ${seg('playspeed', I.speed, 'Switch delay', [['quick', 'Short'], ['normal', 'Medium'], ['steady', 'Long']], 'How long Auto play waits before switching to the window that started playing (or away from one that stopped). Short: switches right away. Long: ignores brief movement')}
-        ${seg('transition', I.zoom, 'Transition', [['zoom', 'Zoom'], ['fade', 'Fade'], ['off', 'Off']], 'How the picture moves when the view changes')}
-        <div class="tsz-mh">Popups go to Window 3 <span class="tsz-dot"></span></div>
+        </div>
+        <div class="tsz-grp"><div class="tsz-mh">Animation</div>
+        ${seg('transition', I.zoom, 'Transition', [['zoom', 'Zoom'], ['fade', 'Fade'], ['off', 'Off']], 'How the picture moves whenever the view changes, picked by you or by Auto play')}
+        </div>
+        <div class="tsz-grp"><div class="tsz-mh">Popups go to Window 3 <span class="tsz-dot"></span></div>
         ${row('w3full', I.full, 'From full stream')}
         ${row('auto13', I.win(1), 'From Window 1')}
         ${row('auto3', I.win(2), 'From Window 2')}
         ${row('w3both', I.both, 'From 1 + 2')}
-        <div class="tsz-mh">Areas</div>
+        </div>
+        <div class="tsz-grp"><div class="tsz-mh">Areas</div>
         <div class="tsz-grid">
           <button data-set="1" title="Draw window 1's area">Set 1</button>
           <button data-set="2" title="Draw window 2's area">Set 2</button>
@@ -2074,6 +2080,7 @@
           <button data-set="streamer" title="Draw a box around the streamer">Set streamer</button>
           <button data-act="guides" title="Outline every saved area on the full stream so you can check they line up">Show boxes</button>
           <button data-act="defaults" title="Restore default areas for this channel">Defaults</button>
+        </div>
         </div>
         <button class="tsz-row tsz-plain" data-act="clearrounds" title="Wipe the Rounds list for this stream / VOD">${I.trash}<span>Clear rounds</span></button>
         <button class="tsz-row tsz-plain" data-act="tips">${I.help}<span>Show tips</span></button>
