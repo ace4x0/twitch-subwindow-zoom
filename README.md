@@ -48,10 +48,11 @@ extension's popup (MurderCrumpet to start with; add others there), or on any
 stream / VOD while the two-window contest layout is on screen, so other channels
 look normal.
 
-On the full stream, click anywhere on Window 1 or Window 2 to zoom it and go
-fullscreen (hovering also shows a **⛶ Fullscreen** button in its corner).
-Hovering over the gap between them shows a **1 + 2** button. Shift-click any of
-these to zoom without going fullscreen.
+On the full stream, click anywhere on Window 1 or Window 2 to zoom it
+(hovering also shows a **⛶ Zoom** button in its corner). Hovering over the gap
+between them shows a **1 + 2** button. Nothing goes fullscreen unless you want
+it to: use the player's own fullscreen button, turn on **Go fullscreen** in More
+options, or Shift-click (which does the opposite of that option).
 
 While zoomed into a window, click anywhere on it to go back to the full stream
 (or to 1 + 2, if that's where you zoomed in from).
@@ -60,17 +61,18 @@ The toolbar uses small pictures; hover any button for what it does.
 
 | Button | Action |
 |---|---|
-| **1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window and go fullscreen. Window 3 = the top-right popup. Shift-click = zoom without fullscreen. Click again to toggle off. |
+| **1 / 2 / 3** (Alt+1 / Alt+2 / Alt+3) | Zoom that window. Window 3 = the top-right popup. Shift-click = also go fullscreen. Click again to toggle off. |
 | **Two boxes** = 1 + 2 (Alt+4) | Window 1 on the left and Window 2 on the right, each as big as they fit. Click either window to zoom it (click again to go back to 1 + 2); click the black space or press Esc for the full stream. |
 | **Full stream** (Alt+0) | Back to the normal view. |
 | **▶ Auto** | Auto play: zooms whichever of Window 1 / 2 is playing; full stream when both or neither are. Once voting opens (the votes move past 0 - 0) it stops zooming in and stays on the full stream (or 1 + 2, see below) until the next pair comes up. Picking a view yourself pauses it until that playing/frozen state changes. Hover for what it sees. On by default. |
-| **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Each stream / VOD keeps its own list, saved through reloads for 12 hours from its first round. The bin button (or **Clear rounds** in More options) wipes it. |
+| **Trophy** = Rounds | A panel listing each matchup: both names, the final votes, the winner outlined. The copy button puts the list on the clipboard as a picture (to paste into Discord etc.). Each stream / VOD keeps its own list, saved through reloads for 12 hours from its first round. The bin button (or **Clear rounds** in More options) wipes it. **Best effort:** the numbers are read from the video picture, so something passing in front of them can cause a misread; a round keeps the reading that stayed on screen longest (its final result, even if votes were taken away). |
 | **Gear** = More options | Opens the menu below. |
 
 **More options** (the gear menu):
 
 | Option | Action |
 |---|---|
+| **Go fullscreen** | Picking a window or 1 + 2 also goes fullscreen (Shift-click then zooms without it). Off by default. |
 | **Votes** | The two vote numbers, bottom-right, while zoomed. Read as clean text; if a reading is unsure a picture of the numbers is shown instead. On by default. |
 | **Names** | Each contestant's name: top-left when zoomed into Window 1 / 2, and above each window in 1 + 2. On by default. |
 | **Streamer** | A live copy of the streamer, bottom-left, while zoomed. On by default. |
@@ -98,6 +100,10 @@ The automatic features (Auto play, the popup switch, click/hover-to-zoom on the
 full stream) only run while the two-window contest layout is on screen. When the
 streamer switches to a normal scene they stand down and any automatic zoom goes
 back to the full stream; the toolbar buttons still work if you want them.
+
+A clip that's wider than widescreen (cinematic, with black bars above and below
+it) or narrower (a phone video, with black bars down the sides) is spotted, and
+zooming fits the picture itself rather than the bars.
 
 The extension finds the two contestant frames itself (they're black boxes with
 the picture centred in them), so if the streamer moves or resizes them it follows

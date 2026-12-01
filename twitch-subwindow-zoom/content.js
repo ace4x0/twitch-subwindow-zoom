@@ -928,7 +928,33 @@
       if (edge < 0.5 || ratio < 0.45 || ratio > 1.6) return null;
       return { mode: 'pillar', x0: f.x0 + (a / W) * (f.x1 - f.x0), x1: f.x0 + (b / W) * (f.x1 - f.x0) };
     }
-    return { mode: 'wide' };
+    return letterShape(f, lowerHalf);
+  }
+  // Wider than widescreen (cinematic 2.35:1 etc.): black above and below the
+  // picture inside the 16:9 area too. The picture's top and bottom rows are lit
+  // all the way across and it's centred; otherwise (subtitles in the bar, a
+  // dark scene, a title card) we can't tell, so keep the shape we had.
+  function letterShape(f, lowerHalf) {
+    const vw = video.videoWidth, vh = video.videoHeight, fh = f.bot - f.top;
+    const ph = Math.min(fh, (f.x1 - f.x0) * (vw / vh) * 9 / 16);    // the 16:9 picture's height
+    const { L, W, H } = grab(f.x0, f.top, f.x1, f.bot, 160, 240);
+    const xa = Math.round(W * 0.25), xb = Math.round(W * 0.75);     // middle: avoids the corner tags
+    const rowDark = (y) => { let d = 0; for (let x = xa; x < xb; x++) if (L[y * W + x] < 28) d++; return d / (xb - xa) >= 0.97; };
+    const rowLit = (y) => { let n = 0; for (let x = 0; x < W; x++) if (L[y * W + x] >= 28) n++; return n / W; };
+    let b = H; while (b > 0 && rowDark(b - 1)) b--;
+    let a = 0;
+    if (lowerHalf) a = H - b;                         // popup over the top: assume it's centred
+    else while (a < b && rowDark(a)) a++;
+    if (b - a < 4) return null;                       // all black
+    const wideBar = (fh - ph) / 2 / fh * H;           // where a 16:9 picture's bars end
+    const top = a, bot = H - b;
+    if (top < wideBar + 0.04 * H || bot < wideBar + 0.04 * H) return { mode: 'wide' };
+    if (Math.abs(top - bot) > 0.03 * H) return null;  // not centred
+    if ((rowLit(a) + rowLit(Math.min(a + 1, b - 1)) + rowLit(b - 1) + rowLit(Math.max(b - 2, a))) / 4 < 0.6) return null;
+    const y0 = f.top + (a / H) * fh, y1 = f.top + (b / H) * fh;
+    const aspect = ((f.x1 - f.x0) * vw) / ((y1 - y0) * vh);
+    if (aspect < 1.95 || aspect > 3.6) return null;
+    return { mode: 'letter', y0, y1 };
   }
   const shapeSeen = { 1: null, 2: null };
   function updateShapes() {
@@ -938,17 +964,18 @@
       const n = i + 1, sh = picShape(f, n === 2 && (w3Seen || w3Hits > 0));
       if (!sh) return;
       const prev = shapeSeen[n]; shapeSeen[n] = sh;
-      const same = prev && prev.mode === sh.mode &&
-        (sh.mode === 'wide' || (Math.abs(prev.x0 - sh.x0) < 0.004 && Math.abs(prev.x1 - sh.x1) < 0.004));
+      const near = (p, q) => ['x0', 'x1', 'y0', 'y1'].every((k) => p[k] === undefined || Math.abs(p[k] - q[k]) < 0.006);
+      const same = prev && prev.mode === sh.mode && (sh.mode === 'wide' || near(prev, sh));
       if (!same) return;                  // wait for a second matching look
       const cur = autoLayout['shape' + n];
-      const differs = !cur || cur.mode !== sh.mode ||
-        (sh.mode === 'pillar' && (Math.abs(cur.x0 - sh.x0) > 0.004 || Math.abs(cur.x1 - sh.x1) > 0.004));
+      const differs = !cur || cur.mode !== sh.mode || (sh.mode !== 'wide' && !near(cur, sh));
       if (!differs) return;
       autoLayout['shape' + n] = sh;
+      const wide = autoLayout['wide' + n];
       autoLayout[n] = sh.mode === 'pillar'
         ? { x: sh.x0 + 0.0005, y: f.top + 0.002, w: sh.x1 - sh.x0 - 0.001, h: f.bot - f.top - 0.004 }
-        : autoLayout['wide' + n];
+        : sh.mode === 'letter' ? { x: wide.x, y: sh.y0 + 0.001, w: wide.w, h: sh.y1 - sh.y0 - 0.002 }
+        : wide;
       changed = true;
     });
     if (changed) applyZoom();
@@ -1161,7 +1188,7 @@
       `Auto play ${regions.autoPlay === false ? 'OFF' : 'on'}  state ${lastPlayState ?? '-'}  view ${views[active] ?? active}${viewIsAuto ? ' (auto)' : ''}` +
         (playHold !== null ? `  held by you at ${playHold}` : '') + (leaveWant !== null ? `  leaving for ${views[leaveWant]} ${leaveCount}/${speed().leave}` : ''),
       'shapes  ' + [1, 2].map((n) => { const sh = autoLayout?.['shape' + n];
-        return `W${n} ${sh?.mode || 'wide'}` + (sh?.mode === 'pillar' ? ` ${sh.x0.toFixed(3)}-${sh.x1.toFixed(3)}` : ''); }).join('  '),
+        return `W${n} ${sh?.mode || 'wide'}` + (sh?.mode === 'pillar' ? ` ${sh.x0.toFixed(3)}-${sh.x1.toFixed(3)}` : sh?.mode === 'letter' ? ` y ${sh.y0.toFixed(3)}-${sh.y1.toFixed(3)}` : ''); }).join('  '),
       m(1), m(2),
       `popup ${w3Seen ? 'SEEN' : 'no'}` + (w3Seen && w3Box ? `  box x ${w3Box.x.toFixed(3)}-${(w3Box.x + w3Box.w).toFixed(3)} y ${w3Box.y.toFixed(3)}-${(w3Box.y + w3Box.h).toFixed(3)}` : '') + `  ${w3Status || ''}`,
       `votes ${voteStatus || '-'}`,
@@ -1456,8 +1483,14 @@
     updatePip();   // the mini view sits under the popup copy
   }
 
-  async function select(n, { fullscreen = true } = {}) {
+  // Picking a view only goes fullscreen with the "Go fullscreen" option on
+  // (off by default); Shift-click does the opposite of the option.
+  const pickFs = () => regions?.pickFs === true;
+  async function select(n, { shift = false } = {}) {
     if (cal) endCalibrate();
+    let fullscreen = pickFs() !== shift;
+    // Switching between zoomed views keeps whatever size you're watching at.
+    if (active !== 0 && !document.fullscreenElement && !shift) fullscreen = false;
     active = (n === active) ? 0 : n;
     autoSwitched = null;
     w3Dismissed = w3Seen; playHold = lastPlayState; fromBoth = false; viewIsAuto = false;
@@ -1520,6 +1553,13 @@
     sw('pausekeep', regions.pauseKeep === true, apOff);
     sw('pip', regions.pipOn !== false);
     sw('flash', regions.flashOn !== false);
+    sw('pickfs', pickFs());
+    if (hoverBtns) for (const k of ['1', '2']) {
+      hoverBtns[k].textContent = pickFs() ? '⛶ Fullscreen' : '⛶ Zoom';
+      setTitle(hoverBtns[k], (pickFs() ? 'Fullscreen window ' : 'Zoom window ') + k);
+    }
+    const wt = (n, t) => { const b = bar.querySelector(`[data-win="${n}"]`); if (b) setTitle(b, t + (pickFs() ? ' Shift-click: without fullscreen' : ' Shift-click: also go fullscreen')); };
+    wt(1, 'Window 1 (Alt+1).'); wt(2, 'Window 2 (Alt+2).'); wt(3, 'Window 3: the popup (Alt+3).'); wt(BOTH, '1 + 2: both windows side by side (Alt+4).');
     sw('score', scoreOpen);
     sw('menu', host?.classList.contains('tsz-menu-open'));
     sw('guides', showGuides);
@@ -1725,7 +1765,7 @@
   let scoreEl = null, scoreOpen = false;
   const copyCanvas = (c) => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
 
-  // Rounds are saved per stream / VOD (its page address) until noon, so
+  // Rounds are saved per stream / VOD (its page address) for 12 hours, so
   // a reload doesn't lose them. Name pictures are kept as PNGs, and each
   // name's letter pattern as packed bits so a reloaded round still matches.
   let roundsKey = null, roundsLoading = false, saveTimer = 0, roundsStarted = null;
@@ -1768,7 +1808,8 @@
         for (const r of saved.list) {
           try {
             rounds.push({ sig1: unpackSig(r.s1), sig2: unpackSig(r.s2), img1: imgToCanvas(r.i1), img2: imgToCanvas(r.i2),
-                          L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1, carry: null });
+                          L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1, carry: null,
+                          dw: r.dw && typeof r.dw === 'object' ? r.dw : { [r.L + ':' + r.R]: 1 } });
           } catch (e) { /* skip a damaged entry */ }
         }
         rounds.sort((a, b) => a.t0 - b.t0);
@@ -1797,7 +1838,7 @@
       if (!key || key !== roundsKey) return;
       const list = shownRounds().filter((r) => r.n > 0).map((r) => ({
         s1: packSig(r.sig1), s2: packSig(r.sig2), i1: r.img1.toDataURL('image/png'), i2: r.img2.toDataURL('image/png'),
-        L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1,
+        L: r.L, R: r.R, n: r.n, t0: r.t0, t1: r.t1, dw: topDwell(r.dw),
       }));
       if (!list.length) return;
       if (!roundsStarted) roundsStarted = Date.now();
@@ -1825,10 +1866,11 @@
     if (c1.sig !== curSigs[0] || c2.sig !== curSigs[1]) {
       curSigs = [c1.sig, c2.sig];
       const prev = curRound;
+      if (prev) settleRound(prev, false);
       curRound = rounds.find((r) => sigDiff(r.sig1, c1.sig) <= 0.5 && sigDiff(r.sig2, c2.sig) <= 0.5) || null;
       if (!curRound) {
         curRound = { sig1: c1.sig, sig2: c2.sig, img1: copyCanvas(c1), img2: copyCanvas(c2), L: 0, R: 0, n: 0,
-                     t0: t, t1: t, carry: prev ? prev.L + ':' + prev.R : null };
+                     t0: t, t1: t, carry: prev ? prev.L + ':' + prev.R : null, dw: {} };
         rounds.push(curRound);
         rounds.sort((a, b) => a.t0 - b.t0);
       }
@@ -1836,7 +1878,36 @@
     const r = curRound;
     if (key === r.carry && r.n === 0) return;   // last round's numbers still showing
     r.t1 = Math.max(r.t1, t);
-    if (L + Rv >= r.L + r.R) { r.L = L; r.R = Rv; r.n++; renderScore(); saveRounds(); }
+    // How long each reading stays up (video seconds). Something walking in
+    // front of the numbers, or a misread, only lasts a moment; the final
+    // numbers stay up until the next pair, so the longest-shown reading wins
+    // once the round is over (that also keeps the rare real vote reduction).
+    r.dw = r.dw || {};
+    if (r.lastKey && t - r.lastT > 0 && t - r.lastT < 3) r.dw[r.lastKey] = (r.dw[r.lastKey] || 0) + (t - r.lastT);
+    if (!(key in r.dw)) r.dw[key] = 0;
+    r.lastKey = key; r.lastT = t;
+    if (key !== '0:0') r.n++;
+    const was = r.L + ':' + r.R;
+    settleRound(r, true);
+    if (r.L + ':' + r.R !== was) { renderScore(); saveRounds(); }
+  }
+  // While its round is on: the newest reading, unless it's below the
+  // longest-shown one (a dip: probably something in front of the numbers).
+  // After: the longest-shown reading.
+  function settleRound(r, live) {
+    const keys = Object.keys(r.dw || {}).filter((k) => k !== '0:0');
+    if (!keys.length) return;
+    let best = keys[0];
+    for (const k of keys) if (r.dw[k] > r.dw[best]) best = k;
+    const tot = (k) => k.split(':').reduce((a, b) => a + Number(b), 0);
+    const pick = live && r.lastKey && r.lastKey !== '0:0' && tot(r.lastKey) >= tot(best) ? r.lastKey : best;
+    [r.L, r.R] = pick.split(':').map(Number);
+  }
+  // Saved: just the readings that matter (the longest-shown ones).
+  function topDwell(dw) {
+    const out = {};
+    Object.entries(dw || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(([k, v]) => { out[k] = Math.round(v * 10) / 10; });
+    return out;
   }
   // Voting has started for the pair on screen: their round is past 0 - 0, the
   // numbers are still being read, and the names haven't changed since.
@@ -1950,10 +2021,10 @@
       `<div class="tsz-segrow" title="${title}">${icon}<span>${label}</span><div class="tsz-seg">` +
       opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}">${t}</button>`).join('') + '</div></div>';
     bar.innerHTML = `
-      <button data-win="1" title="Window 1, fullscreen (Alt+1). Shift-click: zoom without fullscreen">${I.win(1)}</button>
-      <button data-win="2" title="Window 2, fullscreen (Alt+2). Shift-click: zoom without fullscreen">${I.win(2)}</button>
-      <button data-win="3" title="Window 3: the popup (Alt+3). Shift-click: zoom without fullscreen">${I.win(3)}</button>
-      <button data-win="12" title="1 + 2: both windows side by side (Alt+4). Shift-click: without fullscreen">${I.both}</button>
+      <button data-win="1" title="Window 1 (Alt+1). Shift-click: also go fullscreen">${I.win(1)}</button>
+      <button data-win="2" title="Window 2 (Alt+2). Shift-click: also go fullscreen">${I.win(2)}</button>
+      <button data-win="3" title="Window 3: the popup (Alt+3). Shift-click: also go fullscreen">${I.win(3)}</button>
+      <button data-win="12" title="1 + 2: both windows side by side (Alt+4). Shift-click: also go fullscreen">${I.both}</button>
       <button data-act="reset" title="Full stream (Alt+0)">${I.full}</button>
       <span class="tsz-sep"></span>
       <button data-act="autoplay">${I.auto}<span>Auto</span></button>
@@ -1961,6 +2032,7 @@
       <button data-act="score" title="Rounds: the final votes of each matchup">${I.trophy}</button>
       <button data-act="menu" title="More options">${I.gear}</button>
       <div class="tsz-menu">
+        ${row('pickfs', I.full, 'Go fullscreen', 'Picking a window or 1 + 2 also goes fullscreen (Shift-click does the opposite)')}
         <div class="tsz-mh">Show while zoomed</div>
         ${row('meter', I.votes, 'Votes', 'The two vote numbers, bottom-right')}
         ${row('names', I.tag, 'Names', "The contestant's name, top-left")}
@@ -1996,7 +2068,7 @@
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.set || b.dataset.act === 'guides' || b.dataset.act === 'defaults') closeMenu();
-      if (b.dataset.win) select(Number(b.dataset.win), { fullscreen: !e.shiftKey });
+      if (b.dataset.win) select(Number(b.dataset.win), { shift: e.shiftKey });
       else if (b.dataset.set === 'votes') startCalibrate('num1', 'num2');
       else if (b.dataset.set === 'streamer') startCalibrate('streamer');
       else if (b.dataset.set) startCalibrate(Number(b.dataset.set));
@@ -2036,6 +2108,7 @@
         if (b.dataset.armed) { label.textContent = 'Click again to clear'; setTimeout(() => { if (label.textContent === 'Click again to clear') label.textContent = 'Clear rounds'; }, 3000); }
       }
       else if (b.dataset.act === 'pip') { regions.pipOn = regions.pipOn === false; saveRegions(); applyZoom(); }
+      else if (b.dataset.act === 'pickfs') { regions.pickFs = !pickFs(); saveRegions(); updateButtons(); }
       else if (b.dataset.act === 'flash') { regions.flashOn = regions.flashOn === false; saveRegions(); updateButtons(); }
       else if (b.dataset.act === 'w3full') {
         // With Auto play on, the full stream has its own remembered setting.
@@ -2138,7 +2211,8 @@
     scoreEl.innerHTML = `<div class="tsz-score-head">${ICONS.trophy}<span>Rounds</span>
       <button data-act="copy" title="Copy the rounds as a picture (to paste into Discord etc.)">${ICONS.copy}</button>
       <button data-act="clear" title="Clear this stream's rounds">${ICONS.trash}</button>
-      <button data-act="close" title="Close">×</button></div><div class="tsz-score-body"></div>`;
+      <button data-act="close" title="Close">×</button></div><div class="tsz-score-body"></div>
+      <div class="tsz-score-note" title="The numbers are read from the video picture. Something passing in front of them can cause a misread; the result kept is the one shown longest.">Best effort: read from the video, so a number can be off.</div>`;
     swallow(scoreEl);
     scoreEl.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -2154,7 +2228,7 @@
     tipsEl.innerHTML = `<div class="tsz-tips-h">Sub-Window Zoom tips</div>
       <div class="tsz-tip">${ICONS.win(1)}<span><b>Click a window</b> to zoom into it. Click again to go back.</span></div>
       <div class="tsz-tip">${ICONS.auto}<span><b>Auto</b> zooms whichever clip is playing. Popups open in Window 3 by themselves.</span></div>
-      <div class="tsz-tip">${ICONS.trophy}<span><b>Rounds</b> lists each matchup's final votes; copy it as a picture.</span></div>
+      <div class="tsz-tip">${ICONS.trophy}<span><b>Rounds</b> lists each matchup's final votes (best effort, read from the video); copy it as a picture.</span></div>
       <div class="tsz-tip">${ICONS.gear}<span><b>More options:</b> what shows while zoomed, Auto play speed, transitions.</span></div>
       <div class="tsz-tip">${ICONS.keys}<span><b>Keys:</b> Alt+1 / 2 / 3, Alt+4 for 1 + 2, Alt+0 for the full stream.</span></div>
       <button class="tsz-tips-ok">Got it</button>`;
@@ -2213,9 +2287,9 @@
     // that's not a control to leave alone, it's the picture.
     if (ctl && !(ctl.tagName === 'BUTTON' && coversPlayer(ctl))) return;
     const fw = fullStreamWindowAt(e);
-    if (fw) { // full stream: click Window 1 / 2 to zoom + fullscreen it
+    if (fw) { // full stream: click Window 1 / 2 to zoom it (+ fullscreen with that option)
       e.stopPropagation(); e.preventDefault();
-      select(fw.n, { fullscreen: !e.shiftKey });
+      select(fw.n, { shift: e.shiftKey });
       return;
     }
     if (active === BOTH && bothCanvas) {
@@ -2256,7 +2330,7 @@
       swallow(b);
       b.addEventListener('click', (e) => {
         hideHover();
-        select(k === 'both' ? BOTH : Number(k), { fullscreen: !e.shiftKey });
+        select(k === 'both' ? BOTH : Number(k), { shift: e.shiftKey });
       });
       host.appendChild(b);
       hoverBtns[k] = b;
