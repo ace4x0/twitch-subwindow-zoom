@@ -1190,10 +1190,12 @@
       if (e2 < FLICKER_MAX && e1 > DOMINANCE * e2) m2 = false;
       else if (e1 < FLICKER_MAX && e2 > DOMINANCE * e1) m1 = false;
     }
+    const voting = votingOn();
     lastPlayState = `${+m1}${+m2}`;
     const pct = (n) => (motion[n].frac * 100).toFixed(1) + '%';
     playStatus = `Window 1 ${m1 ? 'playing' : 'frozen'} (${pct(1)} changing), ` +
                  `Window 2 ${m2 ? 'playing' : 'frozen'} (${pct(2)} changing)` +
+                 (voting ? ' - voting open, so no zooming in' : '') +
                  (playHold !== null ? ' - paused: you picked a view' : '');
     updateButtons();
     if (cal || showGuides) return;
@@ -1201,8 +1203,12 @@
       if (lastPlayState === playHold) return; // keep the user's choice until things change
       playHold = null;
     }
+    // Voting open (this pair's votes are past 0 - 0): both clips loop side by
+    // side, and their motion flickers, so ignore it and stay on the full
+    // stream (or 1 + 2 with that option on) until the next pair comes up.
     // Both playing: full stream, or 1 + 2 if that option is on. Neither: full stream.
-    const want = m1 && !m2 ? 1 : m2 && !m1 ? 2 : m1 && m2 && regions.playBoth === true ? BOTH : 0;
+    const want = voting ? (regions.playBoth === true ? BOTH : 0)
+      : m1 && !m2 ? 1 : m2 && !m1 ? 2 : m1 && m2 && regions.playBoth === true ? BOTH : 0;
     const current = active === 3 && autoSwitched !== null ? autoSwitched : active;
     if (current === want) { leaveWant = null; leaveCount = 0; return; }
     // "Keep zoom on pause": neither clip playing -> stay on the current view
@@ -1831,6 +1837,13 @@
     if (key === r.carry && r.n === 0) return;   // last round's numbers still showing
     r.t1 = Math.max(r.t1, t);
     if (L + Rv >= r.L + r.R) { r.L = L; r.R = Rv; r.n++; renderScore(); saveRounds(); }
+  }
+  // Voting has started for the pair on screen: their round is past 0 - 0, the
+  // numbers are still being read, and the names haven't changed since.
+  function votingOn() {
+    const r = curRound;
+    return !!(r && r.L + r.R > 0 && voteGood && Date.now() - voteGood.t < 5000 &&
+      nameCache[1]?.sig && nameCache[1].sig === curSigs[0] && nameCache[2]?.sig === curSigs[1]);
   }
   const shownRounds = () => rounds.filter((r) => r === curRound || (r.L + r.R > 0 && r.t1 - r.t0 >= 15));
   function toggleScore() {
