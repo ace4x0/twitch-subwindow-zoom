@@ -2408,6 +2408,9 @@
   }
   function updateHover(e) {
     if (!hoverBtns) return;
+    // never over our own panels (menu, Rounds, tips, mini view)
+    if (host.classList.contains('tsz-menu-open') ||
+        e?.target?.closest?.('.tsz-bar, .tsz-score, .tsz-tips, .tsz-pip')) return hideHover();
     // Zoomed into a window or 1 + 2: a pause / play button in the middle
     // (a click on the picture there changes the view instead).
     if (active && !cal) {
